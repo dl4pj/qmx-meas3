@@ -1,0 +1,272 @@
+{
+  "$defs": {
+    "DutIdentity": {
+      "properties": {
+        "om": {
+          "description": "Radio model from OM; e.g. QC",
+          "title": "Om",
+          "type": "string"
+        },
+        "vn": {
+          "description": "Raw firmware string from VN;",
+          "title": "Vn",
+          "type": "string"
+        },
+        "ui": {
+          "description": "96-bit unique ID from UI;",
+          "title": "Ui",
+          "type": "string"
+        },
+        "firmware_triple": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Parsed firmware triple such as 1_04_004",
+          "title": "Firmware Triple"
+        }
+      },
+      "required": [
+        "om",
+        "vn",
+        "ui"
+      ],
+      "title": "DutIdentity",
+      "type": "object"
+    },
+    "InstrumentInfo": {
+      "properties": {
+        "backend": {
+          "description": "tinysa, fsw, or none",
+          "title": "Backend",
+          "type": "string"
+        },
+        "idn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IDN or tinySA info string",
+          "title": "Idn"
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Serial port or VISA resource used",
+          "title": "Resource"
+        }
+      },
+      "required": [
+        "backend"
+      ],
+      "title": "InstrumentInfo",
+      "type": "object"
+    },
+    "SweepAxes": {
+      "properties": {
+        "bands_m": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Bands M",
+          "type": "array"
+        },
+        "sidebands": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sidebands",
+          "type": "array"
+        },
+        "amp_pd": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Amp Pd",
+          "type": "array"
+        },
+        "phase_pd": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Phase Pd",
+          "type": "array"
+        },
+        "symmetric_phase": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Symmetric Phase",
+          "type": "array"
+        }
+      },
+      "required": [
+        "bands_m",
+        "sidebands",
+        "amp_pd",
+        "phase_pd",
+        "symmetric_phase"
+      ],
+      "title": "SweepAxes",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "tool_version": {
+      "title": "Tool Version",
+      "type": "string"
+    },
+    "git_describe": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Git Describe"
+    },
+    "hostname": {
+      "title": "Hostname",
+      "type": "string"
+    },
+    "argv": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Argv",
+      "type": "array"
+    },
+    "config": {
+      "additionalProperties": true,
+      "title": "Config",
+      "type": "object"
+    },
+    "dut": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DutIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "instrument": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InstrumentInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "external_atten_db": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "External Atten Db"
+    },
+    "coupler_coupling_db": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Coupler Coupling Db"
+    },
+    "band_preset": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Band Preset"
+    },
+    "sweep_axes": {
+      "$ref": "#/$defs/SweepAxes"
+    },
+    "forced_menu_constants": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Forced Menu Constants",
+      "type": "object"
+    },
+    "started_at": {
+      "title": "Started At",
+      "type": "string"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ended At"
+    },
+    "status_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Status Counts",
+      "type": "object"
+    }
+  },
+  "required": [
+    "tool_version",
+    "hostname",
+    "argv",
+    "config",
+    "sweep_axes",
+    "forced_menu_constants",
+    "started_at"
+  ],
+  "title": "RunManifest",
+  "type": "object"
+}

@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qmx-ssb-test"
+version = "1.0.0"
+description = "QMX SSB two-tone modulation sweep, optional spectrum capture, and run archive."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "QMX SSB test" }]
+dependencies = [
+    "typer>=0.12",
+    "pydantic>=2",
+    "pydantic-settings>=2",
+    "PyYAML>=6",
+    "pyserial>=3.5",
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+    "pandas>=2",
+]
+
+[project.optional-dependencies]
+fsw = ["pyvisa>=1.13", "pyvisa-py>=0.7"]
+dev = ["pytest>=8", "jsonschema>=4"]
+
+[project.scripts]
+qmx-ssb-test = "qmx_ssb_test.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+qmx_ssb_test = ["data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

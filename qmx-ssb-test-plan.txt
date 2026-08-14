@@ -1,0 +1,298 @@
+# QMX SSB two-tone modulation test tool
+
+Greenfield Python CLI that sequences the QMX through every band × sideband × predistortion × symmetric-phase combination, keys the firmware’s built-in 700 + 1900 Hz two-tone generator, optionally qualifies the RF spectrum on a tinySA or R&S FSW, always writes a self-describing run archive, and draws diagrams. With no spectrum analyzer attached the sweep still runs and still logs radio settings and telemetry; it simply records `measurement null`.
+
+Authoritative radio interface is QRP Labs firmware 1_04_004 (CAT programming manual and operating manual). The two-tone generator bug-fix landed in 1_02_009; the tool refuses to start a sweep if `VN;` reports older firmware.
+
+## Goals
+
+- Full-factorial sweep band × {LSB, USB} × amplitude predistort {OFF, ON} × phase predistort {OFF, ON} × symmetric phase {NO, YES}.
+- Band list from a named preset, overridable in configCLI
+  - `qmx_low` — 80, 60, 40, 30, 20 m
+  - `qmx_med` — 60, 40, 30, 20, 17, 15 m
+  - `qmx_high` — 20, 17, 15, 12, 11, 10 m
+  - `qmx_plus` — 160, 80, 60, 40, 30, 20, 17, 15, 12, 11, 10, 6 m
+- Stimulus QMX internal two-tone via CAT `SS1;` (700 + 1900 Hz). No host audio path.
+- Radio control Kenwood-style CAT over USB serial, plus `MM``MU` for SSB menu items.
+- Spectrum backends `tinysa`, `fsw`, `none`, `auto`. Missing SA is not an error.
+- Diagrams for every run (coverage matrix always; spectra and IMD summaries when traces exist).
+- One run directory that any later analysis tool can consume without this package.
+
+## Non-goals (v1)
+
+- Host sound-card or external audio two-tone.
+- Sweeping CESSB, drive level, compression, EQ, or tone frequencies (fixed 7001900). Those stay configurable constants for the run, not sweep axes.
+- Writing QMX calibration curves (Hardware tests → SSB Calibration). The tool uses existing phase-predistort tables; if phase PD is ON and uncalibrated, firmware is a no-op and the archive records that fact.
+- Controlling attenuators or RF switches.
+- Live GUI. CLI + written PNGSVG figures.
+
+## Hardware assumptions
+
+```
+QMX RF ──► dummy load
+              │
+              └── tap  coupler ──► fixed attenuator ──► SA (optional)
+```
+
+- 5 W is +37 dBm. tinySA input is typically ≤ +10 dBm (often less). Config must declare `external_atten_db`; the tool never starts TX toward an SA if atten is unset when backend is `tinysa` or `fsw`.
+- QMX CAT on a USB ACM port (typically 38400 8N1; baud is configurable). Commands are ASCII, semicolon-terminated, no CRLF (CR would drop the port into terminal mode).
+- tinySA  tinySA Ultra on a second USB ACM port.
+- FSW via VISA (`TCPIPhostINSTR` or USB).
+
+## Radio control
+
+### Session CAT (not EEPROM)
+
+ Purpose  Command 
+------
+ Identify  `VN;`, `OM;`, `UI;` 
+ Band  `BNn;` (column index in Band Config) andor `FAxxxxxxxxxxx;` 
+ Mode  `MD1;` LSB, `MD2;` USB 
+ Two-tone source  `SS1;` (0=USB audio, 1=two-tone, 2=ext mic) 
+ PTT  `TX;`  `RX;` (or `TQ1;`  `TQ0;`) 
+ Telemetry  `PC;` (0.1 W), `SW;` (SWR ×100), `SR;` (SWR lock) 
+ Status  `IF;`, `TQ;` 
+
+Disable `Band auto ULSB` for the run so both sidebands can be forced on every band.
+
+### Menu Manager (EEPROM — restore after the run)
+
+Paths are firmware names from the 1_04_004 operating manual. Discovery at connect time (`MMpath;`) confirms they exist; if a firmware rename breaks a path, fail that axis with a clear error rather than guessing indices.
+
+ Setting  MM path  Values 
+---------
+ Amplitude predistort  `SSBPredistortionAmpl. predistort`  `OFF`  `ON` 
+ Phase predistort  `SSBPredistortionPhase predistort`  `OFF`  `ON` 
+ Symmetric phase  `SSBSymmetric phase`  `NO`  `YES` 
+
+After each `MM…=…;` send `MU;` unless the radio’s `System configCAT configMM Effect` is already `Immediate` (detect once).
+
+On connect, snapshot every mutated menu item (and `SS`, `MD`, frequency). On exit, SIGINT, or exception `RX;`, restore snapshot, restore `SS` to the pre-run source.
+
+Forced constants for a clean two-tone (restored afterward, recorded in the manifest)
+
+- `SSBCESSB` → `OFF` (manual CESSB does not improve two-tone).
+- `SSBBand auto ULSB` → `NO`.
+- `SSBVOXVOX` → `OFF`.
+
+### Per-point sequence
+
+1. Select band (`BN` + `FA` to the preset test frequency).
+2. `MD1` or `MD2`.
+3. `MM` the three sweep settings; `MU` if needed; read them back and abort the point on mismatch.
+4. `SS1;`.
+5. If an SA is present program center = VFO, spanRBWref from config.
+6. `TX;`. Start a TX watchdog (default 8 s hard cap).
+7. Settle (default 1.5 s). Read `PC;` and `SW;`. If SWR ≥ threshold, `RX;`, mark point `aborted_swr`, continue.
+8. Capture one sweep (or skip if backend is `none`).
+9. `RX;` (always, including on timeoutexception).
+10. Qualify the trace, write the point record, draw the per-point figure.
+
+Default test frequencies (USBLSB voice segment, well inside the band; overridable)
+
+ Band  Hz 
+------
+ 160  1_900_000 
+ 80  3_750_000 
+ 60  5_357_000 
+ 40  7_150_000 
+ 30  10_125_000 
+ 20  14_200_000 
+ 17  18_130_000 
+ 15  21_250_000 
+ 12  24_950_000 
+ 11  27_205_000 
+ 10  28_400_000 
+ 6  50_150_000 
+
+`--dry-run` prints the matrix and talks to no hardware. `--no-tx` configures the radio but never keys. `--resume DIR` skips point_ids already `ok` in that run.
+
+## Spectrum analyzer backends
+
+One protocol; three implementations.
+
+```python
+class SpectrumAnalyzer(Protocol)
+    def identify(self) - InstrumentInfo ...
+    def configure(self, center_hz float, span_hz float, rbw_hz float, ref_level_dbm float) - None ...
+    def capture(self) - Trace ...  # frequency_hz[], power_dbm[] at the SA input
+    def close(self) - None ...
+```
+
+- `none` `configure``capture` are no-ops. Point status `ok_no_sa`. Telemetry still stored.
+- `tinysa` USB serial. `freq`, `span`, `rbw`, `sweep`  `wait`, `data 2` (dBm dump). Works for tinySA and tinySA Ultra. Center on the VFO; default span 20 kHz, RBW 30–100 Hz (config).
+- `fsw` pyvisa SCPI. `FREQCENT`, `FREQSPAN`, `BANDRES`, `DISPTRACYRLEV`, single sweep `INITCONT OFF; INITIMM; WAI; TRACDATA TRACE1`. Optional marker assist, but qualification uses the raw trace so tinySA and FSW share one algorithm.
+- `auto` probe configured portsresources in order FSW → tinySA → none. Never fail the process because no SA exists.
+
+Power at the DUT = SA reading + `external_atten_db` (+ coupler coupling if configured). Both the raw SA trace and the DUT-referred trace are stored.
+
+## Two-tone qualification
+
+Tones are at `f0 ± 700` and `f0 ± 1900` depending on sideband
+
+- USB `f_lo = f0 + 700`, `f_hi = f0 + 1900`
+- LSB `f_lo = f0 − 1900`, `f_hi = f0 − 700`
+
+Search a window of a few RBW around each expected bin (VFO and SA can be off by tens of Hz).
+
+Derived metrics (all written even if a peak is missing — then the field is `null` and `flags` explains why)
+
+ Metric  Definition 
+------
+ `tone_lo_hz`, `tone_hi_hz`, `tone_lo_dbm`, `tone_hi_dbm`  Peak in window, DUT-referred 
+ `tone_imbalance_db`  P_hi − P_lo 
+ `imd3_low_dbc`, `imd3_high_dbc`  2f1−f2 and 2f2−f1 relative to the nearer tone 
+ `imd3_dbc`  worse of the two 3rd-order products 
+ `imd5_dbc`  worse 5th-order, if inside the span 
+ `carrier_dbc`  residual at f0 
+ `opposite_sb_dbc`  energy in the mirrored two-tone pair 
+ `noise_floor_dbm`  median well outside the occupied region 
+ `pep_dbm`  two-tone PEP ≈ each tone + 6 dB (documented approximation) 
+
+Passfail thresholds live in config (defaults are starting points, not gospel)
+
+- IMD3 ≤ −24 dBc (fail if worse)
+- opposite sideband ≥ 40 dB down
+- carrier ≥ 40 dB down
+- tone imbalance ≤ 1.5 dB
+- SWR  2.0
+
+A point can be `ok`, `ok_no_sa`, `fail_spec`, `aborted_swr`, `error`. Spec failure does not stop the sweep.
+
+## Run archive (the analysis contract)
+
+One directory per invocation `runsYYYYMMDDTHHMMSSZ-shortid`
+
+```
+run.json           manifest
+points.jsonl       one JSON object per point, complete enough to stand alone
+metrics.csv        denormalized table (Excel  pandas  R)
+tracesid.json   frequency_hz[], power_dbm_sa[], power_dbm_dut[]
+figures           PNG + SVG
+SCHEMA.md          field dictionary + units
+schemarun.schema.json
+schemapoint.schema.json
+```
+
+Rules
+
+- `schema_version` on every file (`1.0.0`).
+- SI units only Hz, dBm, seconds, dimensionless SWR. Never mix dBc into a dBm column.
+- UTC timestamps (`…Z`).
+- Every point record embeds DUT identity, settings, telemetry, instrument id, thresholds, status, and a relative path to its trace (or `trace null`).
+- JSONL is append-only so a killed run is still usable; `--resume` relies on this.
+- Do not require this package to read the archive. JSON Schema + `SCHEMA.md` are the API.
+
+`run.json` holds tool version, git describe if available, host name, argv, resolved config, DUT (`OM`, `VN`, `UI`), instrument `IDN`  tinySA info, attenuator, band preset, sweep axes, forced menu constants, startend time, counts by status.
+
+## Diagrams
+
+Always written, even for `none`
+
+1. Coverage heatmap — band × combination, colored by status (and by IMD3 when measured).
+2. Per-point spectrum — DUT-referred trace, markers on tones  IMD3  IMD5  carrier  opposite SB, settings in the title. Skipped when there is no trace.
+3. Comparison overlays — for each band+sideband, four spectra the amplitudephase PD combinations, one figure; a second figure for symmetric-phase on vs off at the “recommended” PD state (amp ON, phase ON).
+4. Summary bars — IMD3, opposite SB, carrier vs band, grouped by combination.
+
+Matplotlib, PNG (150 dpi) + SVG. Filenames derived from `point_id` so they are stable under `--resume`.
+
+## CLI
+
+Package name `qmx-ssb-test`. Entry point `qmx-ssb-test`.
+
+```
+qmx-ssb-test run --config configsdefault.yaml 
+    --bands qmx_plus 
+    --sa auto 
+    --port devttyACM0 
+    --out runs
+
+qmx-ssb-test run --bands qmx_low --sa none
+qmx-ssb-test run --bands 40,20 --sidebands USB --amp-pd ON --phase-pd OFF,ON --sym YES
+qmx-ssb-test list-matrix --bands qmx_med
+qmx-ssb-test plot runsid          # regenerate figures from archive only
+qmx-ssb-test doctor                  # open CAT, VNOMUI, optional SA identify
+```
+
+`--sa none` is the supported no-instrument mode. `auto` with nothing connected is equivalent.
+
+## Project layout
+
+```
+pyproject.toml
+README.md
+configsdefault.yaml
+configsbands{qmx_low,qmx_med,qmx_high,qmx_plus}.yaml
+srcqmx_ssb_test
+  cli.py
+  config.py          # pydantic-settings + YAML
+  bands.py
+  cat.py             # serial framing, timeout, ; errors
+  qmx.py             # high-level snapshot, set combo, two-tone, TX guard
+  safety.py          # context manager always RX, restore menus
+  sweep.py
+  qualify.py
+  store.py
+  plot.py
+  schema.py          # pydantic models shared with JSON Schema export
+  sabase.py
+  sanone.py
+  satinysa.py
+  safsw.py
+tests
+  test_qualify.py    # synthetic two-tone traces
+  test_sweep_matrix.py
+  test_store.py
+  test_cat_framing.py
+  test_plot_no_sa.py
+```
+
+Stack Python 3.11+, typer, pydantic v2, PyYAML, pyserial, numpy, matplotlib, pandas (CSV only). `pyvisa` is an extra (`pip install qmx-ssb-test[fsw]`).
+
+## Safety
+
+- Process-wide `tryfinally` and SIGINTSIGTERM `RX;` then restore snapshot.
+- Hard TX cap (`max_tx_s`, default 8). Watchdog thread keys RX if the main thread wedges.
+- SWR abort per point; optional global stop after N aborts.
+- Refuse `tinysa``fsw` if `external_atten_db` is missing.
+- Refuse sweep if firmware ` 1_02_009`.
+- Refuse TX if `SR;` reports protection already locked, unless `--reset-swr`.
+- `--i-am-on-a-dummy-load` required unless config sets `safety.dummy_load_ack true`.
+- Never send CRLF on the CAT port.
+
+## Tests (no hardware)
+
+- Matrix expansion for each preset (counts low 5×16=80, med 6×16=96, high 6×16=96, plus 12×16=192).
+- Qualifier on synthetic traces with known IMD3carrieropposite SB.
+- Store round-trip against JSON Schema.
+- CAT encoder semicolon termination, no CRLF, `MM` path escaping.
+- Plot pipeline with `none` backend produces the coverage heatmap and does not crash.
+- Safety context manager calls `RX` on injected exceptions.
+
+Hardware-in-the-loop is manual via `doctor` and a short `--bands 20 --sidebands USB` smoke.
+
+## Implementation order
+
+1. Scaffold + schema + band presets + config models + empty CLI (`doctor` stub).
+2. CAT client + QMX façade + safety restore + `doctor` talking to a real radio if present.
+3. SA protocol + `none` + tinySA + FSW + qualifier + unit tests on synthetic traces.
+4. Sweep runner + run archive writer + resume.
+5. Diagrams + `plot` command that works from archive alone.
+6. README (wiring, attenuator, examples) and default config.
+
+## Key decisions
+
+1. Internal two-tone only (`SS1;`) — matches the firmware generator the manuals document (700 + 1900 Hz) and avoids a host audio dependency.
+2. Kenwood CAT + MM, not terminal mode — CR would switch the port to the terminal UI; stay in CAT for the whole session.
+3. Four hardware presets, not one band list — matches how QMX kits actually ship (low  med  high  plus).
+4. Boolean factorial on amp PD × phase PD × symmetric phase × sideband — those are the firmware switches that change the two-tone spectrum; driveCESSBEQ stay fixed.
+5. SA is optional at the backend layer — same sweep, same archive shape; traces and metrics are nullable. Later analysis tools do not need a second schema.
+6. JSONL + JSON traces + CSV + JSON Schema — universal, append-safe, language-agnostic. No HDF5parquet in v1.
+7. One qualifier on raw traces — FSW TOI helpers are not used, so tinySA and FSW numbers are comparable.
+8. Snapshotrestore of every MM write — MM does write EEPROM; leaving PD flags dirty would surprise the next SSB QSO.
+
+## Open questions (defaults applied)
+
+- Default IMD3 fail threshold is −24 dBc. Change in config if you have a house spec.
+- Default span 20 kHz  RBW 30 Hz. Wide enough for IMD5 on 1.2 kHz tone spacing; tighten for tinySA speed if needed.
+- Phase-PD-ON with no calibration curve is still a valid matrix cell (firmware no-op). The archive notes `phase_pd_requested` vs `phase_pd_effective` once we can detect an all-zero curve; v1 records the requested flag only.

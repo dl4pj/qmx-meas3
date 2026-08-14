@@ -1,0 +1,294 @@
+"""Figures: coverage heatmap, per-point spectra, overlays, summary bars."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+from qmx_ssb_test.qualify import expected_markers
+from qmx_ssb_test.schema import PointRecord, PointStatus, TraceFile
+from qmx_ssb_test.store import load_points, load_trace
+
+DPI = 150
+STATUS_COLORS = {
+    PointStatus.ok.value: "#2ca02c",
+    PointStatus.ok_no_sa.value: "#7f7f7f",
+    PointStatus.fail_spec.value: "#ff7f0e",
+    PointStatus.aborted_swr.value: "#d62728",
+    PointStatus.error.value: "#8b0000",
+}
+
+
+def combo_label(point: PointRecord) -> str:
+    s = point.settings
+    return f"{s.sideband} amp{s.amp_pd} ph{s.phase_pd} sym{s.symmetric_phase}"
+
+
+def plot_run(run_dir: Path) -> list[Path]:
+    run_dir = Path(run_dir)
+    fig_dir = run_dir / "figures"
+    fig_dir.mkdir(exist_ok=True)
+    points = load_points(run_dir)
+    written: list[Path] = []
+    written.extend(_coverage(fig_dir, points))
+    written.extend(_per_point_spectra(run_dir, fig_dir, points))
+    written.extend(_overlays(run_dir, fig_dir, points))
+    written.extend(_summaries(fig_dir, points))
+    return written
+
+
+def _save(fig, fig_dir: Path, stem: str) -> list[Path]:
+    png = fig_dir / f"{stem}.png"
+    svg = fig_dir / f"{stem}.svg"
+    fig.savefig(png, dpi=DPI, bbox_inches="tight")
+    fig.savefig(svg, bbox_inches="tight")
+    plt.close(fig)
+    return [png, svg]
+
+
+def _coverage(fig_dir: Path, points: list[PointRecord]) -> list[Path]:
+    if not points:
+        fig, ax = plt.subplots(figsize=(8, 4))
+        ax.set_title("Coverage (no points)")
+        ax.axis("off")
+        return _save(fig, fig_dir, "coverage")
+
+    latest = _latest_by_id(points)
+    bands = sorted({p.settings.band_m for p in latest.values()}, reverse=True)
+    combos = sorted({combo_label(p) for p in latest.values()})
+    status_grid = np.full((len(bands), len(combos)), np.nan)
+    imd3_grid = np.full((len(bands), len(combos)), np.nan)
+    status_to_num = {
+        PointStatus.ok.value: 0,
+        PointStatus.ok_no_sa.value: 1,
+        PointStatus.fail_spec.value: 2,
+        PointStatus.aborted_swr.value: 3,
+        PointStatus.error.value: 4,
+    }
+    cmap_status = matplotlib.colors.ListedColormap(
+        [STATUS_COLORS[k] for k in status_to_num]
+    )
+    for p in latest.values():
+        r = bands.index(p.settings.band_m)
+        c = combos.index(combo_label(p))
+        status_grid[r, c] = status_to_num[p.status.value]
+        if p.metrics.imd3_dbc is not None:
+            imd3_grid[r, c] = p.metrics.imd3_dbc
+
+    has_imd3 = np.isfinite(imd3_grid).any()
+    ncols = 2 if has_imd3 else 1
+    fig, axes = plt.subplots(1, ncols, figsize=(max(8, 0.45 * len(combos) + 4) * ncols, max(4, 0.4 * len(bands) + 2)))
+    if ncols == 1:
+        axes = [axes]
+    im0 = axes[0].imshow(status_grid, aspect="auto", cmap=cmap_status, vmin=0, vmax=4)
+    axes[0].set_title("Coverage by status")
+    axes[0].set_xticks(range(len(combos)), combos, rotation=90, fontsize=7)
+    axes[0].set_yticks(range(len(bands)), [f"{b} m" for b in bands])
+    cbar = fig.colorbar(im0, ax=axes[0], fraction=0.046)
+    cbar.set_ticks([0, 1, 2, 3, 4])
+    cbar.set_ticklabels(list(status_to_num))
+    if has_imd3:
+        im1 = axes[1].imshow(imd3_grid, aspect="auto", cmap="viridis_r")
+        axes[1].set_title("IMD3 (dBc, worse = less negative)")
+        axes[1].set_xticks(range(len(combos)), combos, rotation=90, fontsize=7)
+        axes[1].set_yticks(range(len(bands)), [f"{b} m" for b in bands])
+        fig.colorbar(im1, ax=axes[1], fraction=0.046, label="dBc")
+    fig.tight_layout()
+    return _save(fig, fig_dir, "coverage")
+
+
+def _per_point_spectra(run_dir: Path, fig_dir: Path, points: list[PointRecord]) -> list[Path]:
+    written: list[Path] = []
+    for point in _latest_by_id(points).values():
+        if not point.trace:
+            continue
+        try:
+            trace = load_trace(run_dir, point.trace)
+        except FileNotFoundError:
+            continue
+        written.extend(_spectrum_figure(fig_dir, point, trace))
+    return written
+
+
+def _spectrum_figure(fig_dir: Path, point: PointRecord, trace: TraceFile) -> list[Path]:
+    fig, ax = plt.subplots(figsize=(10, 5))
+    freq = np.asarray(trace.frequency_hz)
+    dut = np.asarray(trace.power_dbm_dut)
+    ax.plot(freq / 1e6, dut, color="#1f77b4", lw=0.9)
+    markers = expected_markers(point.settings.frequency_hz, point.settings.sideband)
+    styles = {
+        "tone_lo": ("T1", "C1"),
+        "tone_hi": ("T2", "C1"),
+        "imd3_low": ("IMD3", "C3"),
+        "imd3_high": ("IMD3", "C3"),
+        "imd5_low": ("IMD5", "C4"),
+        "imd5_high": ("IMD5", "C4"),
+        "carrier": ("C", "k"),
+        "opposite_lo": ("OSB", "C2"),
+        "opposite_hi": ("OSB", "C2"),
+    }
+    ymin, ymax = (float(dut.min()), float(dut.max())) if dut.size else (-120, 0)
+    for key, hz in markers.items():
+        if hz < freq.min() or hz > freq.max():
+            continue
+        label, color = styles[key]
+        ax.axvline(hz / 1e6, color=color, ls="--", lw=0.7, alpha=0.8)
+        ax.text(hz / 1e6, ymax, label, rotation=90, va="top", ha="right", fontsize=7, color=color)
+    s = point.settings
+    ax.set_title(
+        f"{point.point_id}  {s.band_m}m {s.sideband} amp={s.amp_pd} "
+        f"ph={s.phase_pd} sym={s.symmetric_phase}  status={point.status.value}"
+    )
+    ax.set_xlabel("Frequency (MHz)")
+    ax.set_ylabel("Power at DUT (dBm)")
+    ax.grid(True, alpha=0.3)
+    ax.set_ylim(ymin - 5, ymax + 8)
+    fig.tight_layout()
+    return _save(fig, fig_dir, point.point_id)
+
+
+def _overlays(run_dir: Path, fig_dir: Path, points: list[PointRecord]) -> list[Path]:
+    written: list[Path] = []
+    latest = _latest_by_id(points)
+    groups: dict[tuple[int, str], list[PointRecord]] = defaultdict(list)
+    for p in latest.values():
+        groups[(p.settings.band_m, p.settings.sideband)].append(p)
+    for (band, sb), group in sorted(groups.items()):
+        written.extend(_amp_phase_overlay(run_dir, fig_dir, band, sb, group))
+        written.extend(_sym_overlay(run_dir, fig_dir, band, sb, group))
+    return written
+
+
+def _amp_phase_overlay(
+    run_dir: Path, fig_dir: Path, band: int, sb: str, group: list[PointRecord]
+) -> list[Path]:
+    wanted = [
+        p
+        for p in group
+        if p.settings.symmetric_phase == "NO" and p.trace
+    ]
+    if len(wanted) < 2:
+        wanted = [p for p in group if p.trace]
+    if len(wanted) < 2:
+        return []
+    fig, ax = plt.subplots(figsize=(10, 5))
+    plotted = 0
+    for p in sorted(wanted, key=combo_label):
+        if p.settings.amp_pd not in ("ON", "OFF") or p.settings.phase_pd not in ("ON", "OFF"):
+            continue
+        if p.settings.symmetric_phase == "YES" and any(x.settings.symmetric_phase == "NO" for x in wanted):
+            continue
+        try:
+            tr = load_trace(run_dir, p.trace)  # type: ignore[arg-type]
+        except FileNotFoundError:
+            continue
+        ax.plot(
+            np.asarray(tr.frequency_hz) / 1e6,
+            np.asarray(tr.power_dbm_dut),
+            lw=0.9,
+            label=f"amp {p.settings.amp_pd}  ph {p.settings.phase_pd}",
+        )
+        plotted += 1
+    if plotted < 2:
+        plt.close(fig)
+        return []
+    ax.set_title(f"{band} m {sb} — amplitude × phase predistort")
+    ax.set_xlabel("Frequency (MHz)")
+    ax.set_ylabel("Power at DUT (dBm)")
+    ax.legend(fontsize=8)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return _save(fig, fig_dir, f"overlay_{band}m_{sb}_amp_phase")
+
+
+def _sym_overlay(
+    run_dir: Path, fig_dir: Path, band: int, sb: str, group: list[PointRecord]
+) -> list[Path]:
+    recs = [
+        p
+        for p in group
+        if p.settings.amp_pd == "ON" and p.settings.phase_pd == "ON" and p.trace
+    ]
+    by_sym = {p.settings.symmetric_phase: p for p in recs}
+    if "YES" not in by_sym or "NO" not in by_sym:
+        return []
+    fig, ax = plt.subplots(figsize=(10, 5))
+    for key in ("NO", "YES"):
+        p = by_sym[key]
+        tr = load_trace(run_dir, p.trace)  # type: ignore[arg-type]
+        ax.plot(
+            np.asarray(tr.frequency_hz) / 1e6,
+            np.asarray(tr.power_dbm_dut),
+            lw=0.9,
+            label=f"symmetric phase {key}",
+        )
+    ax.set_title(f"{band} m {sb} — symmetric phase at amp ON, phase ON")
+    ax.set_xlabel("Frequency (MHz)")
+    ax.set_ylabel("Power at DUT (dBm)")
+    ax.legend(fontsize=8)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return _save(fig, fig_dir, f"overlay_{band}m_{sb}_sym")
+
+
+def _summaries(fig_dir: Path, points: list[PointRecord]) -> list[Path]:
+    latest = list(_latest_by_id(points).values())
+    if not latest:
+        return []
+    written: list[Path] = []
+    for metric, ylabel, stem in (
+        ("imd3_dbc", "IMD3 (dBc)", "summary_imd3"),
+        ("opposite_sb_dbc", "Opposite sideband (dBc)", "summary_opposite_sb"),
+        ("carrier_dbc", "Carrier residual (dBc)", "summary_carrier"),
+    ):
+        written.extend(_summary_bars(fig_dir, latest, metric, ylabel, stem))
+    return written
+
+
+def _summary_bars(
+    fig_dir: Path,
+    points: list[PointRecord],
+    metric: str,
+    ylabel: str,
+    stem: str,
+) -> list[Path]:
+    bands = sorted({p.settings.band_m for p in points})
+    combos = sorted({combo_label(p) for p in points})
+    if not bands or not combos:
+        return []
+    x = np.arange(len(bands))
+    width = 0.8 / max(len(combos), 1)
+    fig, ax = plt.subplots(figsize=(max(8, 0.5 * len(bands) + 4), 5))
+    lookup = {(p.settings.band_m, combo_label(p)): getattr(p.metrics, metric) for p in points}
+    any_val = False
+    for i, combo in enumerate(combos):
+        vals = []
+        for b in bands:
+            v = lookup.get((b, combo))
+            vals.append(v if v is not None else np.nan)
+            if v is not None:
+                any_val = True
+        ax.bar(x + i * width, vals, width=width, label=combo)
+    if not any_val:
+        plt.close(fig)
+        return []
+    ax.set_xticks(x + width * (len(combos) - 1) / 2, [f"{b} m" for b in bands])
+    ax.set_ylabel(ylabel)
+    ax.set_title(ylabel)
+    ax.legend(fontsize=6, ncol=2)
+    ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    return _save(fig, fig_dir, stem)
+
+
+def _latest_by_id(points: list[PointRecord]) -> dict[str, PointRecord]:
+    out: dict[str, PointRecord] = {}
+    for p in points:
+        out[p.point_id] = p
+    return out

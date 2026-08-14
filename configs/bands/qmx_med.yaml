@@ -1,0 +1,2 @@
+preset: qmx_med
+bands: [60, 40, 30, 20, 17, 15]

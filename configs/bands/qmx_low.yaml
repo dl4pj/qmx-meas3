@@ -1,0 +1,2 @@
+preset: qmx_low
+bands: [80, 60, 40, 30, 20]

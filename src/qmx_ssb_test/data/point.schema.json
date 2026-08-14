@@ -1,0 +1,503 @@
+{
+  "$defs": {
+    "DutIdentity": {
+      "properties": {
+        "om": {
+          "description": "Radio model from OM; e.g. QC",
+          "title": "Om",
+          "type": "string"
+        },
+        "vn": {
+          "description": "Raw firmware string from VN;",
+          "title": "Vn",
+          "type": "string"
+        },
+        "ui": {
+          "description": "96-bit unique ID from UI;",
+          "title": "Ui",
+          "type": "string"
+        },
+        "firmware_triple": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Parsed firmware triple such as 1_04_004",
+          "title": "Firmware Triple"
+        }
+      },
+      "required": [
+        "om",
+        "vn",
+        "ui"
+      ],
+      "title": "DutIdentity",
+      "type": "object"
+    },
+    "InstrumentInfo": {
+      "properties": {
+        "backend": {
+          "description": "tinysa, fsw, or none",
+          "title": "Backend",
+          "type": "string"
+        },
+        "idn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IDN or tinySA info string",
+          "title": "Idn"
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Serial port or VISA resource used",
+          "title": "Resource"
+        }
+      },
+      "required": [
+        "backend"
+      ],
+      "title": "InstrumentInfo",
+      "type": "object"
+    },
+    "Metrics": {
+      "description": "Two-tone qualification. Null when a peak is missing; see flags.",
+      "properties": {
+        "tone_lo_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tone Lo Hz"
+        },
+        "tone_hi_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tone Hi Hz"
+        },
+        "tone_lo_dbm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "DUT-referred dBm",
+          "title": "Tone Lo Dbm"
+        },
+        "tone_hi_dbm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "DUT-referred dBm",
+          "title": "Tone Hi Dbm"
+        },
+        "tone_imbalance_db": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "P_hi \u2212 P_lo in dB (dimensionless dB, not dBm)",
+          "title": "Tone Imbalance Db"
+        },
+        "imd3_low_dbc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Imd3 Low Dbc"
+        },
+        "imd3_high_dbc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Imd3 High Dbc"
+        },
+        "imd3_dbc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Worse of the two 3rd-order products",
+          "title": "Imd3 Dbc"
+        },
+        "imd5_dbc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Worse 5th-order product if inside the span",
+          "title": "Imd5 Dbc"
+        },
+        "carrier_dbc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Carrier Dbc"
+        },
+        "opposite_sb_dbc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opposite Sb Dbc"
+        },
+        "noise_floor_dbm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "DUT-referred dBm",
+          "title": "Noise Floor Dbm"
+        },
+        "pep_dbm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Two-tone PEP approximation: mean(tone dBm) + 6 dB",
+          "title": "Pep Dbm"
+        }
+      },
+      "title": "Metrics",
+      "type": "object"
+    },
+    "PointSettings": {
+      "properties": {
+        "band_m": {
+          "title": "Band M",
+          "type": "integer"
+        },
+        "frequency_hz": {
+          "title": "Frequency Hz",
+          "type": "integer"
+        },
+        "sideband": {
+          "title": "Sideband",
+          "type": "string"
+        },
+        "amp_pd": {
+          "title": "Amp Pd",
+          "type": "string"
+        },
+        "phase_pd": {
+          "title": "Phase Pd",
+          "type": "string"
+        },
+        "phase_pd_requested": {
+          "description": "Requested phase-predistort flag; v1 does not detect all-zero curves",
+          "title": "Phase Pd Requested",
+          "type": "string"
+        },
+        "symmetric_phase": {
+          "title": "Symmetric Phase",
+          "type": "string"
+        },
+        "ss": {
+          "default": 1,
+          "description": "SSB source: 1 = internal two-tone",
+          "title": "Ss",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "band_m",
+        "frequency_hz",
+        "sideband",
+        "amp_pd",
+        "phase_pd",
+        "phase_pd_requested",
+        "symmetric_phase"
+      ],
+      "title": "PointSettings",
+      "type": "object"
+    },
+    "PointStatus": {
+      "enum": [
+        "ok",
+        "ok_no_sa",
+        "fail_spec",
+        "aborted_swr",
+        "error"
+      ],
+      "title": "PointStatus",
+      "type": "string"
+    },
+    "Telemetry": {
+      "properties": {
+        "pc_w": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Forward power in watts from PC;",
+          "title": "Pc W"
+        },
+        "swr": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SWR from SW; (dimensionless)",
+          "title": "Swr"
+        },
+        "sr_locked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SWR protection lock from SR;",
+          "title": "Sr Locked"
+        }
+      },
+      "title": "Telemetry",
+      "type": "object"
+    },
+    "Thresholds": {
+      "properties": {
+        "imd3_dbc": {
+          "description": "Fail if IMD3 dBc is greater (worse) than this",
+          "title": "Imd3 Dbc",
+          "type": "number"
+        },
+        "opposite_sb_dbc": {
+          "description": "Fail if opposite-sideband dBc is greater (worse) than this",
+          "title": "Opposite Sb Dbc",
+          "type": "number"
+        },
+        "carrier_dbc": {
+          "description": "Fail if residual carrier dBc is greater (worse) than this",
+          "title": "Carrier Dbc",
+          "type": "number"
+        },
+        "tone_imbalance_db": {
+          "description": "Fail if abs(tone_imbalance_db) exceeds this",
+          "title": "Tone Imbalance Db",
+          "type": "number"
+        },
+        "swr": {
+          "description": "Abort the point if SWR is >= this",
+          "title": "Swr",
+          "type": "number"
+        }
+      },
+      "required": [
+        "imd3_dbc",
+        "opposite_sb_dbc",
+        "carrier_dbc",
+        "tone_imbalance_db",
+        "swr"
+      ],
+      "title": "Thresholds",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "point_id": {
+      "title": "Point Id",
+      "type": "string"
+    },
+    "timestamp": {
+      "description": "UTC instant ending in Z",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "dut": {
+      "$ref": "#/$defs/DutIdentity"
+    },
+    "settings": {
+      "$ref": "#/$defs/PointSettings"
+    },
+    "telemetry": {
+      "$ref": "#/$defs/Telemetry"
+    },
+    "instrument": {
+      "$ref": "#/$defs/InstrumentInfo"
+    },
+    "thresholds": {
+      "$ref": "#/$defs/Thresholds"
+    },
+    "metrics": {
+      "$ref": "#/$defs/Metrics"
+    },
+    "flags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Flags",
+      "type": "array"
+    },
+    "status": {
+      "$ref": "#/$defs/PointStatus"
+    },
+    "trace": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Relative path to traces/<point_id>.json, or null",
+      "title": "Trace"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "external_atten_db": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "External Atten Db"
+    },
+    "coupler_coupling_db": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Coupler Coupling Db"
+    }
+  },
+  "required": [
+    "point_id",
+    "timestamp",
+    "dut",
+    "settings",
+    "telemetry",
+    "instrument",
+    "thresholds",
+    "metrics",
+    "status"
+  ],
+  "title": "PointRecord",
+  "type": "object"
+}

@@ -1,0 +1,42 @@
+cat:
+  port: null
+  baud: 38400
+  timeout_s: 2.0
+
+sa:
+  backend: auto
+  tinysa_port: null
+  fsw_resource: null
+  span_hz: 20000
+  rbw_hz: 30
+  ref_level_dbm: 0
+  capture_timeout_s: 30.0
+
+rf:
+  external_atten_db: null
+  coupler_coupling_db: 0.0
+
+sweep:
+  settle_s: 1.5
+  max_tx_s: 8.0
+  tone_lo_hz: 700
+  tone_hi_hz: 1900
+  search_windows_rbw: 5
+  max_swr_aborts: null
+
+safety:
+  dummy_load_ack: false
+  swr_threshold: 2.0
+
+thresholds:
+  imd3_dbc: -24.0
+  opposite_sb_dbc: -40.0
+  carrier_dbc: -40.0
+  tone_imbalance_db: 1.5
+
+forced:
+  cessb: "OFF"
+  band_auto_ulsb: "NO"
+  vox: "OFF"
+
+frequencies_hz: {}
