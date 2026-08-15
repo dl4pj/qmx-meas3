@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from qmx_ssb_test.bands import SweepPoint
 from qmx_ssb_test.config import AppConfig
-from qmx_ssb_test.qualify import dut_referred, qualify_trace
+from qmx_ssb_test.qualify import dut_referred, qualify_trace, two_tone_center_hz
 from qmx_ssb_test.qmx import ComboMismatch, QmxRadio
 from qmx_ssb_test.sa.base import SpectrumAnalyzer
 from qmx_ssb_test.sa.none import NoneAnalyzer
@@ -134,8 +134,14 @@ def _run_one_point(
         radio.set_combo(point.amp_pd, point.phase_pd, point.symmetric_phase)
         radio.two_tone()
         if has_sa:
+            center_hz = two_tone_center_hz(
+                float(point.frequency_hz),
+                point.sideband,
+                tone_lo_offset_hz=config.sweep.tone_lo_hz,
+                tone_hi_offset_hz=config.sweep.tone_hi_hz,
+            )
             analyzer.configure(
-                center_hz=float(point.frequency_hz),
+                center_hz=center_hz,
                 span_hz=config.sa.span_hz,
                 rbw_hz=config.sa.rbw_hz,
                 ref_level_dbm=config.sa.ref_level_dbm,
@@ -148,7 +154,11 @@ def _run_one_point(
                 metrics, flags, status, None, None, config,
             )
 
-        watchdog = TxWatchdog(radio.rx, config.sweep.max_tx_s)
+        watchdog_timeout = max(
+            config.sweep.max_tx_s,
+            config.sweep.settle_s + config.sa.capture_timeout_s + 5.0,
+        )
+        watchdog = TxWatchdog(radio.rx, watchdog_timeout)
         watchdog.start()
         radio.tx()
         time.sleep(config.sweep.settle_s)

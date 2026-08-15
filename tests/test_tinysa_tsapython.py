@@ -45,6 +45,9 @@ def test_tinysa_lifecycle_and_capture() -> None:
         mock_tsa.trace_reflevel.assert_called_with(0.0)
 
         cap = sa.capture()
+        mock_tsa.config_sweep.assert_called_once()
+        mock_tsa.wait.assert_called_once_with(None)
+        mock_tsa.data.assert_called_once_with(2)
         assert len(cap.power_dbm_sa) == 10
         assert len(cap.frequency_hz) == 10
         assert cap.center_hz == 7_150_000

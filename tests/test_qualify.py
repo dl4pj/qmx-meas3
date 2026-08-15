@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from qmx_ssb_test.qualify import expected_tones, imd3_freqs, opposite_tones, qualify_trace
+from qmx_ssb_test.qualify import (
+    expected_tones,
+    imd3_freqs,
+    opposite_tones,
+    qualify_trace,
+    two_tone_center_hz,
+)
 from qmx_ssb_test.schema import PointStatus, Thresholds
 
 THRESHOLDS = Thresholds(
@@ -94,3 +100,30 @@ def test_missing_tones_fail() -> None:
     assert result.status is PointStatus.fail_spec
     assert "missing_tone_lo" in result.flags
     assert result.metrics.tone_lo_dbm is None
+
+
+def test_two_tone_center_hz() -> None:
+    f0 = 7_150_000
+    # USB: 7150000 + (700 + 1900)/2 = 7151300
+    assert two_tone_center_hz(f0, "USB", 700, 1900) == 7_151_300
+    # LSB: 7150000 - (700 + 1900)/2 = 7148700
+    assert two_tone_center_hz(f0, "LSB", 700, 1900) == 7_148_700
+
+
+def test_centered_trace_qualification() -> None:
+    f0 = 7_150_000
+    center_usb = two_tone_center_hz(f0, "USB")
+    span = 5_000
+    n = 101
+    freq = np.linspace(center_usb - span / 2, center_usb + span / 2, n)
+    power = np.full(n, -80.0)
+    # Tones at f0+700 (7150700) and f0+1900 (7151900)
+    idx_lo = int(np.argmin(np.abs(freq - (f0 + 700))))
+    idx_hi = int(np.argmin(np.abs(freq - (f0 + 1900))))
+    power[idx_lo] = 20.0
+    power[idx_hi] = 20.0
+    result = qualify_trace(freq, power, f0, "USB", rbw_hz=50, thresholds=THRESHOLDS)
+    assert result.status is PointStatus.ok
+    assert result.metrics.tone_lo_dbm == 20.0
+    assert result.metrics.tone_hi_dbm == 20.0
+

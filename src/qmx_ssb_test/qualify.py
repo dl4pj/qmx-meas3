@@ -27,6 +27,17 @@ def expected_tones(
     return f0_hz - tone_hi_offset_hz, f0_hz - tone_lo_offset_hz
 
 
+def two_tone_center_hz(
+    f0_hz: float,
+    sideband: str,
+    tone_lo_offset_hz: float = 700.0,
+    tone_hi_offset_hz: float = 1900.0,
+) -> float:
+    """Return the RF center frequency midway between the two transmitted audio tones."""
+    f_lo, f_hi = expected_tones(f0_hz, sideband, tone_lo_offset_hz, tone_hi_offset_hz)
+    return (f_lo + f_hi) / 2.0
+
+
 def opposite_tones(f0_hz: float, f_lo: float, f_hi: float) -> tuple[float, float]:
     return 2 * f0_hz - f_hi, 2 * f0_hz - f_lo
 

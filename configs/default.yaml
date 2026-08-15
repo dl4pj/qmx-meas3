@@ -25,7 +25,7 @@ sweep:
   max_swr_aborts: null
 
 safety:
-  dummy_load_ack: true
+  dummy_load_ack: false
   swr_threshold: 2.0
 
 thresholds:
