@@ -45,7 +45,6 @@ class SweepConfig(BaseModel):
 
 
 class SafetyConfig(BaseModel):
-    dummy_load_ack: bool = False
     swr_threshold: float = 2.0
 
 
@@ -139,7 +138,6 @@ def overlay(
     sa: str | None = None,
     tinysa_port: str | None = None,
     fsw_resource: str | None = None,
-    dummy_load_ack: bool | None = None,
 ) -> AppConfig:
     data = cfg.model_dump()
     if port:
@@ -150,6 +148,4 @@ def overlay(
         data["sa"]["tinysa_port"] = tinysa_port
     if fsw_resource:
         data["sa"]["fsw_resource"] = fsw_resource
-    if dummy_load_ack:
-        data["safety"]["dummy_load_ack"] = True
     return AppConfig.model_validate(data)

@@ -30,7 +30,6 @@ from qmx_ssb_test.safety import (
     RadioSession,
     SafetyError,
     refuse_if_atten_missing,
-    refuse_if_no_dummy_load,
     refuse_if_swr_locked,
 )
 from qmx_ssb_test.store import copy_contract_docs, new_manifest, new_run_dir, write_manifest
@@ -132,7 +131,6 @@ def run_cmd(
     dry_run: bool = typer.Option(False, "--dry-run"),
     no_tx: bool = typer.Option(False, "--no-tx"),
     resume: Optional[Path] = typer.Option(None, "--resume", exists=True, file_okay=False),
-    i_am_on_a_dummy_load: bool = typer.Option(False, "--i-am-on-a-dummy-load"),
     reset_swr: bool = typer.Option(False, "--reset-swr"),
 ) -> None:
     cfg_path = config or default_config_path()
@@ -142,7 +140,6 @@ def run_cmd(
         sa=sa,
         tinysa_port=tinysa_port,
         fsw_resource=fsw_resource,
-        dummy_load_ack=i_am_on_a_dummy_load,
     )
     preset, band_list = parse_bands_arg(bands)
     sb = parse_csv_choices(sidebands, SIDEBANDS, SIDEBANDS)
@@ -158,12 +155,6 @@ def run_cmd(
         for p in points:
             typer.echo(p.point_id)
         raise typer.Exit(0)
-
-    try:
-        refuse_if_no_dummy_load(cfg, i_am_on_a_dummy_load)
-    except SafetyError as exc:
-        typer.echo(str(exc), err=True)
-        raise typer.Exit(2) from exc
 
     if not cfg.cat.port:
         typer.echo("CAT port required (--port or cat.port in config)", err=True)

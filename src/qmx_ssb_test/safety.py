@@ -105,14 +105,6 @@ def _handled_signals() -> list[int]:
     return sigs
 
 
-def refuse_if_no_dummy_load(config: AppConfig, i_am_on_a_dummy_load: bool) -> None:
-    if i_am_on_a_dummy_load or config.safety.dummy_load_ack:
-        return
-    raise SafetyError(
-        "Refusing to transmit: pass --i-am-on-a-dummy-load or set safety.dummy_load_ack: true"
-    )
-
-
 def refuse_if_atten_missing(config: AppConfig, backend: str) -> None:
     if backend in ("tinysa", "fsw") and config.rf.external_atten_db is None:
         raise SafetyError(

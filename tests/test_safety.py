@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from qmx_ssb_test.config import AppConfig
 from qmx_ssb_test.qmx import RadioSnapshot
-from qmx_ssb_test.safety import RadioSession, TxWatchdog, refuse_if_atten_missing, refuse_if_no_dummy_load
+from qmx_ssb_test.safety import RadioSession, TxWatchdog, refuse_if_atten_missing
 
 
 class FakeRadio:
@@ -55,17 +55,12 @@ def test_tx_watchdog_keys_rx() -> None:
     assert hits == ["rx"]
 
 
-def test_dummy_load_and_atten_gates() -> None:
+def test_atten_gates() -> None:
     cfg = AppConfig()
-    try:
-        refuse_if_no_dummy_load(cfg, False)
-        assert False, "expected SafetyError"
-    except Exception as exc:
-        assert "dummy-load" in str(exc)
-    refuse_if_no_dummy_load(cfg, True)
     try:
         refuse_if_atten_missing(cfg, "tinysa")
         assert False, "expected SafetyError"
     except Exception as exc:
         assert "external_atten_db" in str(exc)
     refuse_if_atten_missing(cfg, "none")
+

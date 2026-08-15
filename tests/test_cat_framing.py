@@ -76,9 +76,3 @@ def test_firmware_gate() -> None:
     assert firmware_at_least("VN1_04_004QMX;")
     assert not firmware_at_least("VN1_02_008QMX;")
     assert not firmware_at_least("VN1_00_021QMX;")
-
-
-def test_run_refuses_without_dummy_load() -> None:
-    result = CliRunner().invoke(app, ["run", "--bands", "20", "--sa", "none", "--port", "COM3"])
-    assert result.exit_code == 2
-    assert "dummy-load" in (result.output + (result.stderr or ""))

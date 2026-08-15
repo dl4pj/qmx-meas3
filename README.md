@@ -29,7 +29,7 @@ QMX RF ──► dummy load
 
 Example: 30 dB coupler + 10 dB pad → `external_atten_db: 10` and `coupler_coupling_db: 30`. DUT-referred power is SA reading + both offsets. Both the raw SA trace and the DUT-referred trace are stored.
 
-Always use a dummy load. The tool refuses to transmit unless you pass `--i-am-on-a-dummy-load` or set `safety.dummy_load_ack: true`.
+Always use a dummy load during testing.
 
 ## CAT (never send CR)
 
@@ -60,31 +60,31 @@ qmx-ssb-test doctor --port /dev/ttyACM0
 Sweep without an analyzer (still archives telemetry):
 
 ```text
-qmx-ssb-test run --config configs/default.yaml --bands qmx_low --sa none --port COM3 --out runs --i-am-on-a-dummy-load
+qmx-ssb-test run --config configs/default.yaml --bands qmx_low --sa none --port COM3 --out runs
 ```
 
 Full sweep, auto-detect SA (FSW → tinySA → none):
 
 ```text
-qmx-ssb-test run --bands qmx_plus --sa auto --port COM3 --tinysa-port COM4 --i-am-on-a-dummy-load
+qmx-ssb-test run --bands qmx_plus --sa auto --port COM3 --tinysa-port COM4
 ```
 
 Subset of axes:
 
 ```text
-qmx-ssb-test run --bands 40,20 --sidebands USB --amp-pd ON --phase-pd OFF,ON --sym YES --port COM3 --sa none --i-am-on-a-dummy-load
+qmx-ssb-test run --bands 40,20 --sidebands USB --amp-pd ON --phase-pd OFF,ON --sym YES --port COM3 --sa none
 ```
 
 Configure the radio but never key:
 
 ```text
-qmx-ssb-test run --bands 20 --sidebands USB --no-tx --port COM3 --sa none --i-am-on-a-dummy-load
+qmx-ssb-test run --bands 20 --sidebands USB --no-tx --port COM3 --sa none
 ```
 
 Resume a killed run (skips `point_id`s already `ok` / `ok_no_sa`):
 
 ```text
-qmx-ssb-test run --resume runs/20260814T120000Z-abcd1234 --port COM3 --i-am-on-a-dummy-load
+qmx-ssb-test run --resume runs/20260814T120000Z-abcd1234 --port COM3
 ```
 
 Regenerate figures from an archive only:
