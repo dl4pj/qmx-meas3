@@ -13,7 +13,7 @@ sa:
   capture_timeout_s: 30.0
 
 rf:
-  external_atten_db: null
+  external_atten_db: 40
   coupler_coupling_db: 0.0
 
 sweep:
@@ -25,7 +25,7 @@ sweep:
   max_swr_aborts: null
 
 safety:
-  dummy_load_ack: false
+  dummy_load_ack: true
   swr_threshold: 2.0
 
 thresholds:
