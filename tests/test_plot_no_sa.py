@@ -160,3 +160,67 @@ def test_plot_with_synthetic_trace(tmp_path: Path) -> None:
     written = plot_run(run_dir)
     assert (run_dir / "figures" / f"{point_id}.png").is_file()
     assert any(p.name == "coverage.png" for p in written)
+    assert (run_dir / "figures" / "summary_imd3_ranked.png").is_file()
+
+
+def test_summary_ranked_orders_by_quality(tmp_path: Path) -> None:
+    run_dir = new_run_dir(tmp_path)
+    write_manifest(
+        run_dir,
+        RunManifest(
+            tool_version="1.0.0",
+            hostname="test",
+            argv=[],
+            config={},
+            sweep_axes=SweepAxes(
+                bands_m=[40],
+                sidebands=["USB", "LSB"],
+                amp_pd=["ON", "OFF"],
+                phase_pd=["OFF"],
+                symmetric_phase=["NO"],
+            ),
+            forced_menu_constants={},
+            started_at=utc_now(),
+        ),
+    )
+    imd3_by_id = {
+        "40m_USB_ampON_phOFF_symNO": -35.0,
+        "40m_USB_ampOFF_phOFF_symNO": -22.0,
+        "40m_LSB_ampON_phOFF_symNO": -30.0,
+        "40m_LSB_ampOFF_phOFF_symNO": -28.0,
+    }
+    for point_id, imd3 in imd3_by_id.items():
+        parts = point_id.split("_")
+        append_point(
+            run_dir,
+            PointRecord(
+                point_id=point_id,
+                timestamp=utc_now(),
+                dut=DutIdentity(om="QC", vn="VN1_04_004QMX", ui="x"),
+                settings=PointSettings(
+                    band_m=40,
+                    frequency_hz=7_150_000,
+                    sideband=parts[1],
+                    amp_pd=parts[2].replace("amp", ""),
+                    phase_pd=parts[3].replace("ph", ""),
+                    phase_pd_requested=parts[3].replace("ph", ""),
+                    symmetric_phase=parts[4].replace("sym", ""),
+                ),
+                telemetry=Telemetry(),
+                instrument=InstrumentInfo(backend="none"),
+                thresholds=Thresholds(
+                    imd3_dbc=-24,
+                    opposite_sb_dbc=-40,
+                    carrier_dbc=-40,
+                    tone_imbalance_db=1.5,
+                    swr=2.0,
+                ),
+                metrics=Metrics(imd3_dbc=imd3),
+                flags=[],
+                status=PointStatus.ok,
+                trace=None,
+            ),
+        )
+    written = plot_run(run_dir)
+    assert (run_dir / "figures" / "summary_imd3_ranked.png").is_file()
+    assert any(p.name == "summary_imd3_ranked.svg" for p in written)

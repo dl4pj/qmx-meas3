@@ -248,7 +248,24 @@ def _summaries(fig_dir: Path, points: list[PointRecord]) -> list[Path]:
         ("carrier_dbc", "Carrier residual (dBc)", "summary_carrier"),
     ):
         written.extend(_summary_bars(fig_dir, latest, metric, ylabel, stem))
+        written.extend(_summary_ranked(fig_dir, latest, metric, ylabel, f"{stem}_ranked"))
     return written
+
+
+def _distinct_colors(n: int) -> list:
+    """Return *n* distinguishable colors for bar/legend series."""
+    if n <= 0:
+        return []
+    if n <= 20:
+        cmap = plt.get_cmap("tab20")
+        return [cmap(i) for i in range(n)]
+    cmap = plt.get_cmap("hsv")
+    return [cmap(i / n) for i in range(n)]
+
+
+def _combo_color_map(combos: list[str]) -> dict[str, tuple]:
+    colors = _distinct_colors(len(combos))
+    return {combo: colors[i] for i, combo in enumerate(combos)}
 
 
 def _summary_bars(
@@ -266,6 +283,7 @@ def _summary_bars(
     width = 0.8 / max(len(combos), 1)
     fig, ax = plt.subplots(figsize=(max(8, 0.5 * len(bands) + 4), 5))
     lookup = {(p.settings.band_m, combo_label(p)): getattr(p.metrics, metric) for p in points}
+    colors = _combo_color_map(combos)
     any_val = False
     for i, combo in enumerate(combos):
         vals = []
@@ -274,7 +292,7 @@ def _summary_bars(
             vals.append(v if v is not None else np.nan)
             if v is not None:
                 any_val = True
-        ax.bar(x + i * width, vals, width=width, label=combo)
+        ax.bar(x + i * width, vals, width=width, label=combo, color=colors[combo])
     if not any_val:
         plt.close(fig)
         return []
@@ -283,6 +301,58 @@ def _summary_bars(
     ax.set_title(ylabel)
     ax.legend(fontsize=6, ncol=2)
     ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    return _save(fig, fig_dir, stem)
+
+
+def _summary_ranked(
+    fig_dir: Path,
+    points: list[PointRecord],
+    metric: str,
+    ylabel: str,
+    stem: str,
+) -> list[Path]:
+    """Horizontal bars per band, settings sorted best (most negative) to worst."""
+    bands = sorted({p.settings.band_m for p in points})
+    lookup = {(p.settings.band_m, combo_label(p)): getattr(p.metrics, metric) for p in points}
+    combos = sorted({combo_label(p) for p in points})
+    if not bands or not combos:
+        return []
+
+    n_bands = len(bands)
+    fig_h = max(4, 0.35 * len(combos) + 1.5) * n_bands
+    fig, axes = plt.subplots(n_bands, 1, figsize=(10, fig_h), squeeze=False)
+    any_val = False
+    for ax, band in zip(axes.ravel(), bands):
+        items = [
+            (combo, lookup[(band, combo)])
+            for combo in combos
+            if (band, combo) in lookup and lookup[(band, combo)] is not None
+        ]
+        if not items:
+            ax.set_visible(False)
+            continue
+        any_val = True
+        items.sort(key=lambda x: x[1])
+        labels = [c for c, _ in items]
+        vals = [v for _, v in items]
+        vmin, vmax = min(vals), max(vals)
+        norm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
+        bar_colors = [plt.get_cmap("RdYlGn")(norm(v)) for v in vals]
+        y_pos = np.arange(len(labels))
+        ax.barh(y_pos, vals, color=bar_colors, edgecolor="#333333", linewidth=0.4)
+        ax.set_yticks(y_pos, labels, fontsize=8)
+        ax.invert_yaxis()
+        ax.set_xlabel(ylabel)
+        ax.set_title(f"{band} m — {ylabel} (best at top)")
+        ax.grid(True, axis="x", alpha=0.3)
+        if vmin != vmax:
+            sm = matplotlib.cm.ScalarMappable(cmap="RdYlGn", norm=norm)
+            sm.set_array([])
+            fig.colorbar(sm, ax=ax, fraction=0.02, pad=0.02, label="dBc")
+    if not any_val:
+        plt.close(fig)
+        return []
     fig.tight_layout()
     return _save(fig, fig_dir, stem)
 
