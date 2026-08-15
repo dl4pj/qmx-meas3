@@ -25,9 +25,12 @@ STATUS_COLORS = {
 }
 
 
-def combo_label(point: PointRecord) -> str:
+def combo_label(point: PointRecord, *, include_sideband: bool = True) -> str:
     s = point.settings
-    return f"{s.sideband} amp{s.amp_pd} ph{s.phase_pd} sym{s.symmetric_phase}"
+    settings = f"amp{s.amp_pd} ph{s.phase_pd} sym{s.symmetric_phase}"
+    if include_sideband:
+        return f"{s.sideband} {settings}"
+    return settings
 
 
 def plot_run(run_dir: Path) -> list[Path]:
@@ -242,13 +245,19 @@ def _summaries(fig_dir: Path, points: list[PointRecord]) -> list[Path]:
     if not latest:
         return []
     written: list[Path] = []
-    for metric, ylabel, stem in (
-        ("imd3_dbc", "IMD3 (dBc)", "summary_imd3"),
-        ("opposite_sb_dbc", "Opposite sideband (dBc)", "summary_opposite_sb"),
-        ("carrier_dbc", "Carrier residual (dBc)", "summary_carrier"),
-    ):
-        written.extend(_summary_bars(fig_dir, latest, metric, ylabel, stem))
-        written.extend(_summary_ranked(fig_dir, latest, metric, ylabel, f"{stem}_ranked"))
+    sidebands = sorted({p.settings.sideband for p in latest})
+    for sb in sidebands:
+        sb_points = [p for p in latest if p.settings.sideband == sb]
+        for metric, ylabel, stem in (
+            ("imd3_dbc", "IMD3 (dBc)", "summary_imd3"),
+            ("opposite_sb_dbc", "Opposite sideband (dBc)", "summary_opposite_sb"),
+            ("carrier_dbc", "Carrier residual (dBc)", "summary_carrier"),
+        ):
+            sb_stem = f"{stem}_{sb}"
+            written.extend(_summary_bars(fig_dir, sb_points, metric, ylabel, sb_stem, sb))
+            written.extend(
+                _summary_ranked(fig_dir, sb_points, metric, ylabel, f"{sb_stem}_ranked", sb)
+            )
     return written
 
 
@@ -274,15 +283,19 @@ def _summary_bars(
     metric: str,
     ylabel: str,
     stem: str,
+    sideband: str,
 ) -> list[Path]:
     bands = sorted({p.settings.band_m for p in points})
-    combos = sorted({combo_label(p) for p in points})
+    combos = sorted({combo_label(p, include_sideband=False) for p in points})
     if not bands or not combos:
         return []
     x = np.arange(len(bands))
     width = 0.8 / max(len(combos), 1)
     fig, ax = plt.subplots(figsize=(max(8, 0.5 * len(bands) + 4), 5))
-    lookup = {(p.settings.band_m, combo_label(p)): getattr(p.metrics, metric) for p in points}
+    lookup = {
+        (p.settings.band_m, combo_label(p, include_sideband=False)): getattr(p.metrics, metric)
+        for p in points
+    }
     colors = _combo_color_map(combos)
     any_val = False
     for i, combo in enumerate(combos):
@@ -298,8 +311,8 @@ def _summary_bars(
         return []
     ax.set_xticks(x + width * (len(combos) - 1) / 2, [f"{b} m" for b in bands])
     ax.set_ylabel(ylabel)
-    ax.set_title(ylabel)
-    ax.legend(fontsize=6, ncol=2)
+    ax.set_title(f"{ylabel} — {sideband}")
+    ax.legend(fontsize=7, ncol=2)
     ax.grid(True, axis="y", alpha=0.3)
     fig.tight_layout()
     return _save(fig, fig_dir, stem)
@@ -311,11 +324,15 @@ def _summary_ranked(
     metric: str,
     ylabel: str,
     stem: str,
+    sideband: str,
 ) -> list[Path]:
     """Horizontal bars per band, settings sorted best (most negative) to worst."""
     bands = sorted({p.settings.band_m for p in points})
-    lookup = {(p.settings.band_m, combo_label(p)): getattr(p.metrics, metric) for p in points}
-    combos = sorted({combo_label(p) for p in points})
+    lookup = {
+        (p.settings.band_m, combo_label(p, include_sideband=False)): getattr(p.metrics, metric)
+        for p in points
+    }
+    combos = sorted({combo_label(p, include_sideband=False) for p in points})
     if not bands or not combos:
         return []
 
@@ -344,7 +361,7 @@ def _summary_ranked(
         ax.set_yticks(y_pos, labels, fontsize=8)
         ax.invert_yaxis()
         ax.set_xlabel(ylabel)
-        ax.set_title(f"{band} m — {ylabel} (best at top)")
+        ax.set_title(f"{band} m {sideband} — {ylabel} (best at top)")
         ax.grid(True, axis="x", alpha=0.3)
         if vmin != vmax:
             sm = matplotlib.cm.ScalarMappable(cmap="RdYlGn", norm=norm)

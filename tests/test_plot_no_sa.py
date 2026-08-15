@@ -160,7 +160,7 @@ def test_plot_with_synthetic_trace(tmp_path: Path) -> None:
     written = plot_run(run_dir)
     assert (run_dir / "figures" / f"{point_id}.png").is_file()
     assert any(p.name == "coverage.png" for p in written)
-    assert (run_dir / "figures" / "summary_imd3_ranked.png").is_file()
+    assert (run_dir / "figures" / "summary_imd3_USB_ranked.png").is_file()
 
 
 def test_summary_ranked_orders_by_quality(tmp_path: Path) -> None:
@@ -222,5 +222,6 @@ def test_summary_ranked_orders_by_quality(tmp_path: Path) -> None:
             ),
         )
     written = plot_run(run_dir)
-    assert (run_dir / "figures" / "summary_imd3_ranked.png").is_file()
-    assert any(p.name == "summary_imd3_ranked.svg" for p in written)
+    assert (run_dir / "figures" / "summary_imd3_USB_ranked.png").is_file()
+    assert (run_dir / "figures" / "summary_imd3_LSB_ranked.png").is_file()
+    assert any(p.name == "summary_imd3_USB_ranked.svg" for p in written)
