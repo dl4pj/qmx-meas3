@@ -134,12 +134,27 @@ def _per_point_spectra(run_dir: Path, fig_dir: Path, points: list[PointRecord]) 
             trace = load_trace(run_dir, point.trace)
         except FileNotFoundError:
             continue
-        written.extend(_spectrum_figure(fig_dir, point, trace))
+        noise_trace: TraceFile | None = None
+        if point.noise_trace:
+            try:
+                noise_trace = load_trace(run_dir, point.noise_trace)
+            except FileNotFoundError:
+                pass
+        written.extend(_spectrum_figure(fig_dir, point, trace, noise_trace))
     return written
 
 
-def _spectrum_figure(fig_dir: Path, point: PointRecord, trace: TraceFile) -> list[Path]:
-    fig, ax = plt.subplots(figsize=(10, 5))
+def _spectrum_figure(
+    fig_dir: Path,
+    point: PointRecord,
+    trace: TraceFile,
+    noise_trace: TraceFile | None = None,
+) -> list[Path]:
+    nrows = 2 if noise_trace is not None else 1
+    fig, axes = plt.subplots(nrows, 1, figsize=(10, 5 * nrows))
+    if nrows == 1:
+        axes = [axes]
+    ax = axes[0]
     freq = np.asarray(trace.frequency_hz)
     dut = np.asarray(trace.power_dbm_dut)
     ax.plot(freq / 1e6, dut, color="#1f77b4", lw=0.9)
@@ -171,6 +186,33 @@ def _spectrum_figure(fig_dir: Path, point: PointRecord, trace: TraceFile) -> lis
     ax.set_ylabel("Power at DUT (dBm)")
     ax.grid(True, alpha=0.3)
     ax.set_ylim(ymin - 5, ymax + 8)
+
+    if noise_trace is not None:
+        ax2 = axes[1]
+        nfreq = np.asarray(noise_trace.frequency_hz)
+        ndut = np.asarray(noise_trace.power_dbm_dut)
+        ax2.plot(nfreq / 1e6, ndut, color="#9467bd", lw=0.8)
+        f0_mhz = point.settings.frequency_hz / 1e6
+        guard_mhz = 6_000 / 1e6
+        ax2.axvspan(
+            f0_mhz - guard_mhz, f0_mhz + guard_mhz,
+            alpha=0.12, color="#ff7f0e", label="±6 kHz channel",
+        )
+        ax2.axvline(f0_mhz, color="k", ls="--", lw=0.7, alpha=0.6)
+        ax2.text(f0_mhz, float(ndut.max()) if ndut.size else 0,
+                 "f₀", rotation=90, va="top", ha="right", fontsize=7)
+        noise_label = "Out-of-channel noise"
+        m = point.metrics
+        if m.noise_floor_dbm is not None and m.noise_dbc is not None:
+            noise_label += f" — floor {m.noise_floor_dbm:.1f} dBm  ({m.noise_dbc:.1f} dBc)"
+        ax2.set_title(noise_label)
+        ax2.set_xlabel("Frequency (MHz)")
+        ax2.set_ylabel("Power at DUT (dBm)")
+        ax2.legend(fontsize=8)
+        ax2.grid(True, alpha=0.3)
+        if ndut.size:
+            ax2.set_ylim(float(ndut.min()) - 5, float(ndut.max()) + 8)
+
     fig.tight_layout()
     return _save(fig, fig_dir, point.point_id)
 

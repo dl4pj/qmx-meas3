@@ -132,6 +132,15 @@ def write_trace(run_dir: Path, trace: TraceFile) -> str:
     return rel
 
 
+def write_noise_trace(run_dir: Path, trace: TraceFile) -> str:
+    """Write the wide-span noise capture as traces/<point_id>_noise.json."""
+    rel = f"traces/{trace.point_id}_noise.json"
+    path = run_dir / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(trace.model_dump_json() + "\n", encoding="utf-8")
+    return rel
+
+
 def load_trace(run_dir: Path, rel: str) -> TraceFile:
     return TraceFile.model_validate_json((run_dir / rel).read_text(encoding="utf-8"))
 

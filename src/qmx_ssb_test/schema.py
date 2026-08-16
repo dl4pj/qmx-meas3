@@ -121,6 +121,10 @@ class PointRecord(BaseModel):
         default=None,
         description="Relative path to traces/<point_id>.json, or null",
     )
+    noise_trace: str | None = Field(
+        default=None,
+        description="Relative path to traces/<point_id>_noise.json (wide-span noise sweep), or null",
+    )
     error: str | None = None
     external_atten_db: float | None = None
     coupler_coupling_db: float | None = None

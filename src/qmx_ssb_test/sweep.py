@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from qmx_ssb_test.bands import SweepPoint
 from qmx_ssb_test.config import AppConfig
-from qmx_ssb_test.qualify import dut_referred, qualify_trace, two_tone_center_hz
+from qmx_ssb_test.qualify import dut_referred, noise_from_wide_trace, qualify_trace, two_tone_center_hz
 from qmx_ssb_test.qmx import ComboMismatch, QmxRadio
 from qmx_ssb_test.sa.base import SpectrumAnalyzer
 from qmx_ssb_test.sa.none import NoneAnalyzer
@@ -32,6 +32,7 @@ from qmx_ssb_test.store import (
     load_points,
     utc_now,
     write_manifest,
+    write_noise_trace,
     write_trace,
 )
 
@@ -126,6 +127,7 @@ def _run_one_point(
     status = PointStatus.error
     metrics = Metrics()
     trace_rel: str | None = None
+    noise_trace_rel: str | None = None
     watchdog: TxWatchdog | None = None
 
     try:
@@ -151,7 +153,7 @@ def _run_one_point(
             flags.append("no_tx")
             return _point(
                 point, dut, settings, telemetry, instrument, thresholds,
-                metrics, flags, status, None, None, config,
+                metrics, flags, status, None, None, None, config,
             )
 
         watchdog_timeout = max(
@@ -170,7 +172,7 @@ def _run_one_point(
             watchdog.cancel()
             return _point(
                 point, dut, settings, telemetry, instrument, thresholds,
-                Metrics(), ["aborted_swr"], PointStatus.aborted_swr, None, None, config,
+                Metrics(), ["aborted_swr"], PointStatus.aborted_swr, None, None, None, config,
             )
         if has_sa:
             cap = analyzer.capture()
@@ -204,6 +206,47 @@ def _run_one_point(
             metrics = result.metrics
             flags = result.flags
             status = result.status
+            # --- wide-span noise capture ---
+            if config.sa.noise_enabled:
+                stronger_dbm = None
+                if metrics.tone_lo_dbm is not None and metrics.tone_hi_dbm is not None:
+                    stronger_dbm = max(metrics.tone_lo_dbm, metrics.tone_hi_dbm)
+                elif metrics.tone_lo_dbm is not None:
+                    stronger_dbm = metrics.tone_lo_dbm
+                elif metrics.tone_hi_dbm is not None:
+                    stronger_dbm = metrics.tone_hi_dbm
+                if stronger_dbm is not None:
+                    try:
+                        analyzer.configure(
+                            center_hz=float(point.frequency_hz),
+                            span_hz=config.sa.noise_span_hz,
+                            rbw_hz=config.sa.noise_rbw_hz,
+                            ref_level_dbm=config.sa.ref_level_dbm,
+                        )
+                        noise_cap = analyzer.capture()
+                        noise_dut = dut_referred(noise_cap.power_dbm_sa, atten, coupler)
+                        noise_trace = TraceFile(
+                            point_id=point.point_id,
+                            frequency_hz=noise_cap.frequency_hz,
+                            power_dbm_sa=noise_cap.power_dbm_sa,
+                            power_dbm_dut=noise_dut,
+                            center_hz=noise_cap.center_hz,
+                            span_hz=noise_cap.span_hz,
+                            rbw_hz=noise_cap.rbw_hz,
+                            external_atten_db=atten,
+                            coupler_coupling_db=coupler,
+                        )
+                        noise_trace_rel = write_noise_trace(run_dir, noise_trace)
+                        nf_dbm, n_dbc = noise_from_wide_trace(
+                            noise_cap.frequency_hz,
+                            noise_dut,
+                            float(point.frequency_hz),
+                            stronger_dbm,
+                        )
+                        metrics.noise_floor_dbm = nf_dbm
+                        metrics.noise_dbc = n_dbc
+                    except Exception as exc:
+                        flags.append(f"noise_capture_error:{type(exc).__name__}")
         else:
             status = PointStatus.ok_no_sa
             flags.append("measurement_null")
@@ -230,7 +273,7 @@ def _run_one_point(
 
     return _point(
         point, dut, settings, telemetry, instrument, thresholds,
-        metrics, flags, status, trace_rel, error, config,
+        metrics, flags, status, trace_rel, error, noise_trace_rel, config,
     )
 
 
@@ -246,6 +289,7 @@ def _point(
     status: PointStatus,
     trace_rel: str | None,
     error: str | None,
+    noise_trace_rel: str | None,
     config: AppConfig,
 ) -> PointRecord:
     return PointRecord(
@@ -260,6 +304,7 @@ def _point(
         flags=flags,
         status=status,
         trace=trace_rel,
+        noise_trace=noise_trace_rel,
         error=error,
         external_atten_db=config.rf.external_atten_db,
         coupler_coupling_db=config.rf.coupler_coupling_db,

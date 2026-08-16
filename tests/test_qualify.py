@@ -7,6 +7,7 @@ import numpy as np
 from qmx_ssb_test.qualify import (
     expected_tones,
     imd3_freqs,
+    noise_from_wide_trace,
     opposite_tones,
     qualify_trace,
     two_tone_center_hz,
@@ -127,3 +128,39 @@ def test_centered_trace_qualification() -> None:
     assert result.metrics.tone_lo_dbm == 20.0
     assert result.metrics.tone_hi_dbm == 20.0
 
+
+def test_noise_from_wide_trace_excludes_channel() -> None:
+    """Bins inside ±6 kHz of f0 should be excluded from the noise estimate."""
+    f0 = 14_200_000.0
+    stronger_dbm = 30.0
+    # 200 kHz span, 1 kHz RBW → ~201 bins
+    span = 200_000.0
+    rbw = 1_000.0
+    n = int(span / rbw) + 1
+    freq = np.linspace(f0 - span / 2, f0 + span / 2, n)
+    power = np.full(n, -100.0)  # true noise floor
+    # Contaminate in-channel bins with high power
+    in_channel = np.abs(freq - f0) <= 6_000
+    power[in_channel] = 0.0
+    nf_dbm, n_dbc = noise_from_wide_trace(freq, power, f0, stronger_dbm)
+    assert abs(nf_dbm - (-100.0)) < 1.0, f"noise floor {nf_dbm} != -100 dBm"
+    assert abs(n_dbc - (-100.0 - stronger_dbm)) < 1.0
+
+
+def test_noise_from_wide_trace_dbc_reference() -> None:
+    f0 = 7_150_000.0
+    stronger_dbm = 25.0
+    freq = np.linspace(f0 - 100_000, f0 + 100_000, 201)
+    power = np.full(201, -95.0)
+    nf_dbm, n_dbc = noise_from_wide_trace(freq, power, f0, stronger_dbm)
+    assert abs(n_dbc - (-95.0 - 25.0)) < 0.1
+
+
+def test_noise_from_wide_trace_fallback_all_in_channel() -> None:
+    """If all bins are inside the guard, fall back to full-span median."""
+    f0 = 14_200_000.0
+    freq = np.linspace(f0 - 3_000, f0 + 3_000, 7)
+    power = np.full(7, -85.0)
+    nf_dbm, n_dbc = noise_from_wide_trace(freq, power, f0, 20.0)
+    assert abs(nf_dbm - (-85.0)) < 0.1
+    assert abs(n_dbc - (-85.0 - 20.0)) < 0.1

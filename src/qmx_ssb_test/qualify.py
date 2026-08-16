@@ -236,6 +236,47 @@ def dut_referred(
     return [p + offset for p in power_dbm_sa]
 
 
+def noise_from_wide_trace(
+    frequency_hz: list[float] | np.ndarray,
+    power_dbm_dut: list[float] | np.ndarray,
+    f0_hz: float,
+    stronger_tone_dbm: float,
+    *,
+    channel_guard_hz: float = 6_000.0,
+) -> tuple[float, float]:
+    """Extract out-of-channel noise from a wide-span trace.
+
+    Averages (median) all bins that are more than *channel_guard_hz* away from
+    the carrier f0_hz, then returns *(noise_floor_dbm, noise_dbc)*.
+
+    Parameters
+    ----------
+    frequency_hz:
+        Frequency axis of the wide-span capture (Hz).
+    power_dbm_dut:
+        DUT-referred power in each bin (dBm).
+    f0_hz:
+        Carrier (suppressed carrier) frequency in Hz.
+    stronger_tone_dbm:
+        Power of the stronger of the two tones (dBm), used as the dBc reference.
+    channel_guard_hz:
+        Half-width of the exclusion zone around f0_hz.  Bins within this guard
+        are treated as in-channel and excluded from the noise estimate.
+        Default 6 kHz (comfortably outside a 3 kHz SSB channel).
+    """
+    freq = np.asarray(frequency_hz, dtype=float)
+    power = np.asarray(power_dbm_dut, dtype=float)
+    outside = np.abs(freq - f0_hz) > channel_guard_hz
+    if np.any(outside):
+        noise_floor_dbm = float(np.median(power[outside]))
+    elif power.size:
+        noise_floor_dbm = float(np.median(power))
+    else:
+        noise_floor_dbm = float("nan")
+    noise_dbc = noise_floor_dbm - stronger_tone_dbm
+    return noise_floor_dbm, noise_dbc
+
+
 def expected_markers(
     f0_hz: float,
     sideband: str,

@@ -28,6 +28,10 @@ class SaConfig(BaseModel):
     rbw_hz: float = 30
     ref_level_dbm: float = 0
     capture_timeout_s: float = 30.0
+    # Dedicated wide-span noise sweep (second capture per point)
+    noise_enabled: bool = True
+    noise_span_hz: float = 200_000
+    noise_rbw_hz: float = 1_000
 
 
 class RfConfig(BaseModel):
