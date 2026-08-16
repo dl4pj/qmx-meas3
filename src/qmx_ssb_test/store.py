@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
+from pydantic import ValidationError
 
 from qmx_ssb_test import __version__
 from qmx_ssb_test.schema import (
@@ -100,6 +101,7 @@ def load_manifest(run_dir: Path) -> RunManifest:
 def append_point(run_dir: Path, point: PointRecord) -> None:
     with (run_dir / "points.jsonl").open("a", encoding="utf-8") as fh:
         fh.write(point.model_dump_json() + "\n")
+        fh.flush()
     rewrite_metrics_csv(run_dir)
 
 
@@ -108,11 +110,18 @@ def load_points(run_dir: Path) -> list[PointRecord]:
     if not path.is_file():
         return []
     points: list[PointRecord] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for idx, line in enumerate(lines):
         line = line.strip()
         if not line:
             continue
-        points.append(PointRecord.model_validate_json(line))
+        try:
+            points.append(PointRecord.model_validate_json(line))
+        except ValidationError:
+            if idx == len(lines) - 1:
+                # A killed run can leave a truncated trailing line; skip it.
+                continue
+            raise
     return points
 
 
