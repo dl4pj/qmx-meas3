@@ -4,6 +4,7 @@ from qmx_ssb_test.bands import (
     PRESET_BANDS,
     SIDEBANDS,
     SYM_PHASE,
+    band_preset_path,
     expand_matrix,
     frequencies_for,
     load_preset_bands,
@@ -45,3 +46,15 @@ def test_cli_axis_subset_count() -> None:
     points = expand_matrix(bands, freqs, ["USB"], ["ON"], ["OFF", "ON"], ["YES"])
     assert len(points) == 2
     assert points[0].point_id == "20m_USB_ampON_phOFF_symYES"
+
+
+def test_preset_yaml_matches_builtin() -> None:
+    import yaml
+
+    for name, expected in PRESET_BANDS.items():
+        path = band_preset_path(name)
+        assert path.is_file(), f"missing preset yaml {path}"
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        assert data.get("preset") == name
+        assert [int(b) for b in (data.get("bands") or [])] == expected
+        assert load_preset_bands(name) == expected
