@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from qmx_ssb_test.bands import SweepPoint
 from qmx_ssb_test.config import AppConfig
@@ -39,8 +41,8 @@ from qmx_ssb_test.store import (
 
 @dataclass
 class SweepHooks:
-    on_point: object | None = None
-    echo: object | None = None
+    on_point: Callable[[Path, PointRecord], None] | None = None
+    echo: Callable[[str], None] | None = None
 
 
 def run_sweep(
