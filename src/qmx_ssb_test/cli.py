@@ -22,7 +22,7 @@ from qmx_ssb_test.bands import (
 )
 from qmx_ssb_test.cat import CatClient
 from qmx_ssb_test.config import apply_env, default_config_path, load_config, overlay
-from qmx_ssb_test.plot import plot_run
+from qmx_ssb_test.plot import _spectrum_figure, plot_run
 from qmx_ssb_test.qmx import QmxRadio
 from qmx_ssb_test.sa import SaOpenError, open_analyzer
 from qmx_ssb_test.sa.tinysa import list_serial_ports
@@ -32,7 +32,7 @@ from qmx_ssb_test.safety import (
     refuse_if_atten_missing,
     refuse_if_swr_locked,
 )
-from qmx_ssb_test.store import copy_contract_docs, new_manifest, new_run_dir, write_manifest
+from qmx_ssb_test.store import copy_contract_docs, load_trace, new_manifest, new_run_dir, write_manifest
 from qmx_ssb_test.sweep import SweepHooks, run_sweep
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
@@ -205,9 +205,6 @@ def run_cmd(
             manifest.instrument = info
             write_manifest(run_dir, manifest)
         typer.echo(f"run directory: {run_dir}")
-
-        from qmx_ssb_test.plot import _spectrum_figure
-        from qmx_ssb_test.store import load_trace
 
         def on_point(rd, record):
             if record.trace:
