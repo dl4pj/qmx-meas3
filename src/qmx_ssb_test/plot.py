@@ -241,8 +241,9 @@ def _amp_phase_overlay(
         wanted = [p for p in group if p.trace]
     if len(wanted) < 2:
         return []
-    fig, ax = plt.subplots(figsize=(10, 5))
-    plotted = 0
+
+    # Collect traces (and optional noise traces) in one pass so colours stay in sync
+    series: list[tuple] = []  # (p, tr, noise_tr_or_None, label)
     for p in sorted(wanted, key=combo_label):
         if p.settings.amp_pd not in ("ON", "OFF") or p.settings.phase_pd not in ("ON", "OFF"):
             continue
@@ -252,21 +253,70 @@ def _amp_phase_overlay(
             tr = load_trace(run_dir, p.trace)  # type: ignore[arg-type]
         except FileNotFoundError:
             continue
+        noise_tr = None
+        if p.noise_trace:
+            try:
+                noise_tr = load_trace(run_dir, p.noise_trace)
+            except FileNotFoundError:
+                pass
+        series.append((p, tr, noise_tr, f"amp {p.settings.amp_pd}  ph {p.settings.phase_pd}"))
+
+    if len(series) < 2:
+        return []
+
+    has_noise = any(ntr is not None for _, _, ntr, _ in series)
+    nrows = 2 if has_noise else 1
+    fig, axes = plt.subplots(nrows, 1, figsize=(10, 5 * nrows))
+    if nrows == 1:
+        axes = [axes]
+    ax = axes[0]
+
+    colors = _distinct_colors(len(series))
+    for (p, tr, noise_tr, label), color in zip(series, colors):
         ax.plot(
             np.asarray(tr.frequency_hz) / 1e6,
             np.asarray(tr.power_dbm_dut),
             lw=0.9,
-            label=f"amp {p.settings.amp_pd}  ph {p.settings.phase_pd}",
+            label=label,
+            color=color,
         )
-        plotted += 1
-    if plotted < 2:
-        plt.close(fig)
-        return []
+
     ax.set_title(f"{band} m {sb} — amplitude × phase predistort")
     ax.set_xlabel("Frequency (MHz)")
     ax.set_ylabel("Power at DUT (dBm)")
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3)
+
+    if has_noise:
+        ax2 = axes[1]
+        f0_mhz = group[0].settings.frequency_hz / 1e6
+        guard_mhz = 6_000 / 1e6
+        ax2.axvspan(
+            f0_mhz - guard_mhz, f0_mhz + guard_mhz,
+            alpha=0.12, color="#ff7f0e",
+        )
+        ax2.axvline(f0_mhz, color="k", ls="--", lw=0.7, alpha=0.5)
+        for (p, tr, noise_tr, label), color in zip(series, colors):
+            if noise_tr is None:
+                continue
+            ndut = np.asarray(noise_tr.power_dbm_dut)
+            n_dbc = p.metrics.noise_dbc
+            noise_label = label
+            if n_dbc is not None:
+                noise_label += f"  ({n_dbc:.1f} dBc)"
+            ax2.plot(
+                np.asarray(noise_tr.frequency_hz) / 1e6,
+                ndut,
+                lw=0.8,
+                label=noise_label,
+                color=color,
+            )
+        ax2.set_title(f"{band} m {sb} — out-of-channel noise (±6 kHz guard shaded)")
+        ax2.set_xlabel("Frequency (MHz)")
+        ax2.set_ylabel("Power at DUT (dBm)")
+        ax2.legend(fontsize=8)
+        ax2.grid(True, alpha=0.3)
+
     fig.tight_layout()
     return _save(fig, fig_dir, f"overlay_{band}m_{sb}_amp_phase")
 
@@ -282,21 +332,78 @@ def _sym_overlay(
     by_sym = {p.settings.symmetric_phase: p for p in recs}
     if "YES" not in by_sym or "NO" not in by_sym:
         return []
-    fig, ax = plt.subplots(figsize=(10, 5))
+
+    series: list[tuple] = []  # (p, tr, noise_tr_or_None, label)
     for key in ("NO", "YES"):
         p = by_sym[key]
-        tr = load_trace(run_dir, p.trace)  # type: ignore[arg-type]
+        try:
+            tr = load_trace(run_dir, p.trace)  # type: ignore[arg-type]
+        except FileNotFoundError:
+            continue
+        noise_tr = None
+        if p.noise_trace:
+            try:
+                noise_tr = load_trace(run_dir, p.noise_trace)
+            except FileNotFoundError:
+                pass
+        series.append((p, tr, noise_tr, f"symmetric phase {key}"))
+
+    if len(series) < 2:
+        return []
+
+    has_noise = any(ntr is not None for _, _, ntr, _ in series)
+    nrows = 2 if has_noise else 1
+    fig, axes = plt.subplots(nrows, 1, figsize=(10, 5 * nrows))
+    if nrows == 1:
+        axes = [axes]
+    ax = axes[0]
+
+    colors = _distinct_colors(len(series))
+    for (p, tr, noise_tr, label), color in zip(series, colors):
         ax.plot(
             np.asarray(tr.frequency_hz) / 1e6,
             np.asarray(tr.power_dbm_dut),
             lw=0.9,
-            label=f"symmetric phase {key}",
+            label=label,
+            color=color,
         )
+
     ax.set_title(f"{band} m {sb} — symmetric phase at amp ON, phase ON")
     ax.set_xlabel("Frequency (MHz)")
     ax.set_ylabel("Power at DUT (dBm)")
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3)
+
+    if has_noise:
+        ax2 = axes[1]
+        f0_mhz = group[0].settings.frequency_hz / 1e6
+        guard_mhz = 6_000 / 1e6
+        ax2.axvspan(
+            f0_mhz - guard_mhz, f0_mhz + guard_mhz,
+            alpha=0.12, color="#ff7f0e",
+        )
+        ax2.axvline(f0_mhz, color="k", ls="--", lw=0.7, alpha=0.5)
+        for (p, tr, noise_tr, label), color in zip(series, colors):
+            if noise_tr is None:
+                continue
+            ndut = np.asarray(noise_tr.power_dbm_dut)
+            n_dbc = p.metrics.noise_dbc
+            noise_label = label
+            if n_dbc is not None:
+                noise_label += f"  ({n_dbc:.1f} dBc)"
+            ax2.plot(
+                np.asarray(noise_tr.frequency_hz) / 1e6,
+                ndut,
+                lw=0.8,
+                label=noise_label,
+                color=color,
+            )
+        ax2.set_title(f"{band} m {sb} — out-of-channel noise (±6 kHz guard shaded)")
+        ax2.set_xlabel("Frequency (MHz)")
+        ax2.set_ylabel("Power at DUT (dBm)")
+        ax2.legend(fontsize=8)
+        ax2.grid(True, alpha=0.3)
+
     fig.tight_layout()
     return _save(fig, fig_dir, f"overlay_{band}m_{sb}_sym")
 
