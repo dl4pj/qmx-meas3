@@ -84,24 +84,43 @@ def _coverage(fig_dir: Path, points: list[PointRecord]) -> list[Path]:
         if p.metrics.imd3_dbc is not None:
             imd3_grid[r, c] = p.metrics.imd3_dbc
 
+    noise_grid = np.full((len(bands), len(combos)), np.nan)
+    for p in latest.values():
+        r = bands.index(p.settings.band_m)
+        c = combos.index(combo_label(p))
+        if p.metrics.noise_dbc is not None:
+            noise_grid[r, c] = p.metrics.noise_dbc
+
     has_imd3 = np.isfinite(imd3_grid).any()
-    ncols = 2 if has_imd3 else 1
-    fig, axes = plt.subplots(1, ncols, figsize=(max(8, 0.45 * len(combos) + 4) * ncols, max(4, 0.4 * len(bands) + 2)))
+    has_noise = np.isfinite(noise_grid).any()
+    ncols = 1 + int(has_imd3) + int(has_noise)
+    fig_w = max(8, 0.45 * len(combos) + 4) * ncols
+    fig_h = max(4, 0.4 * len(bands) + 2)
+    fig, axes = plt.subplots(1, ncols, figsize=(fig_w, fig_h))
     if ncols == 1:
         axes = [axes]
-    im0 = axes[0].imshow(status_grid, aspect="auto", cmap=cmap_status, vmin=0, vmax=4)
-    axes[0].set_title("Coverage by status")
-    axes[0].set_xticks(range(len(combos)), combos, rotation=90, fontsize=7)
-    axes[0].set_yticks(range(len(bands)), [f"{b} m" for b in bands])
-    cbar = fig.colorbar(im0, ax=axes[0], fraction=0.046)
+    col = 0
+    im0 = axes[col].imshow(status_grid, aspect="auto", cmap=cmap_status, vmin=0, vmax=4)
+    axes[col].set_title("Coverage by status")
+    axes[col].set_xticks(range(len(combos)), combos, rotation=90, fontsize=7)
+    axes[col].set_yticks(range(len(bands)), [f"{b} m" for b in bands])
+    cbar = fig.colorbar(im0, ax=axes[col], fraction=0.046)
     cbar.set_ticks([0, 1, 2, 3, 4])
     cbar.set_ticklabels(list(status_to_num))
     if has_imd3:
-        im1 = axes[1].imshow(imd3_grid, aspect="auto", cmap="viridis_r")
-        axes[1].set_title("IMD3 (dBc, worse = less negative)")
-        axes[1].set_xticks(range(len(combos)), combos, rotation=90, fontsize=7)
-        axes[1].set_yticks(range(len(bands)), [f"{b} m" for b in bands])
-        fig.colorbar(im1, ax=axes[1], fraction=0.046, label="dBc")
+        col += 1
+        im1 = axes[col].imshow(imd3_grid, aspect="auto", cmap="viridis_r")
+        axes[col].set_title("IMD3 (dBc, worse = less negative)")
+        axes[col].set_xticks(range(len(combos)), combos, rotation=90, fontsize=7)
+        axes[col].set_yticks(range(len(bands)), [f"{b} m" for b in bands])
+        fig.colorbar(im1, ax=axes[col], fraction=0.046, label="dBc")
+    if has_noise:
+        col += 1
+        im2 = axes[col].imshow(noise_grid, aspect="auto", cmap="viridis_r")
+        axes[col].set_title("Out-of-channel noise (dBc, worse = less negative)")
+        axes[col].set_xticks(range(len(combos)), combos, rotation=90, fontsize=7)
+        axes[col].set_yticks(range(len(bands)), [f"{b} m" for b in bands])
+        fig.colorbar(im2, ax=axes[col], fraction=0.046, label="dBc")
     fig.tight_layout()
     return _save(fig, fig_dir, "coverage")
 
@@ -252,6 +271,7 @@ def _summaries(fig_dir: Path, points: list[PointRecord]) -> list[Path]:
             ("imd3_dbc", "IMD3 (dBc)", "summary_imd3"),
             ("opposite_sb_dbc", "Opposite sideband (dBc)", "summary_opposite_sb"),
             ("carrier_dbc", "Carrier residual (dBc)", "summary_carrier"),
+            ("noise_dbc", "Out-of-channel noise (dBc)", "summary_noise"),
         ):
             sb_stem = f"{stem}_{sb}"
             written.extend(_summary_bars(fig_dir, sb_points, metric, ylabel, sb_stem, sb))

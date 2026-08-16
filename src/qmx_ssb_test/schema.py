@@ -76,6 +76,10 @@ class Metrics(BaseModel):
     carrier_dbc: float | None = None
     opposite_sb_dbc: float | None = None
     noise_floor_dbm: float | None = Field(default=None, description="DUT-referred dBm")
+    noise_dbc: float | None = Field(
+        default=None,
+        description="Out-of-channel noise floor relative to the stronger tone (dBc)",
+    )
     pep_dbm: float | None = Field(
         default=None,
         description="Two-tone PEP approximation: mean(tone dBm) + 6 dB",

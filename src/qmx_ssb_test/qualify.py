@@ -199,6 +199,8 @@ def qualify_trace(
         metrics.noise_floor_dbm = float(np.median(power[outside]))
     elif power.size:
         metrics.noise_floor_dbm = float(np.median(power))
+    if metrics.noise_floor_dbm is not None and stronger is not None:
+        metrics.noise_dbc = _dbc(metrics.noise_floor_dbm, stronger)
 
     status = _apply_thresholds(metrics, flags, thresholds)
     return QualifyResult(metrics=metrics, flags=flags, status=status)
