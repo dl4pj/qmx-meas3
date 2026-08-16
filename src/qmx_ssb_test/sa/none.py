@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from qmx_ssb_test.sa.base import Capture, SpectrumAnalyzer
+from qmx_ssb_test.sa.base import Capture
 from qmx_ssb_test.schema import InstrumentInfo
 
 
@@ -24,7 +24,3 @@ class NoneAnalyzer:
 
     def close(self) -> None:
         return None
-
-
-def is_none(sa: SpectrumAnalyzer) -> bool:
-    return isinstance(sa, NoneAnalyzer)
