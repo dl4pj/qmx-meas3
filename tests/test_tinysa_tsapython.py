@@ -6,7 +6,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from qmx_ssb_test.sa.tinysa import (
-    TINY_SA_MIN_RBW_KHZ,
+    TINY_SA4_MIN_RBW_HZ,
+    TINY_SA4_RBW_KHZ,
     TinySaAnalyzer,
     TinySaError,
     _parse_floats,
@@ -25,11 +26,13 @@ def test_parse_floats() -> None:
 
 
 def test_tiny_sa_rbw_khz_quantizes() -> None:
-    assert tiny_sa_rbw_khz(30) == TINY_SA_MIN_RBW_KHZ
-    assert tiny_sa_rbw_khz(1_000) == TINY_SA_MIN_RBW_KHZ
-    assert tiny_sa_rbw_khz(3_000) == 3
-    assert tiny_sa_rbw_khz(30_000) == 30
-    assert tiny_sa_rbw_khz(100_000) == 100
+    assert tiny_sa_rbw_khz(30) == TINY_SA4_RBW_KHZ[0]
+    assert tiny_sa_rbw_khz(1_000) == 1.0
+    assert tiny_sa_rbw_khz(3_000) == 3.0
+    assert tiny_sa_rbw_khz(30_000) == 30.0
+    assert tiny_sa_rbw_khz(100_000) == 100.0
+    assert tiny_sa_rbw_khz(900_000) == 850.0
+    assert TINY_SA4_MIN_RBW_HZ == 200
 
 
 def test_tinysa_lifecycle_and_capture() -> None:
@@ -64,11 +67,12 @@ def test_tinysa_lifecycle_and_capture() -> None:
         assert cap.span_hz == 20_000
         assert cap.rbw_hz == 3_000
 
-        # A sub-kHz request is clamped to the tinySA floor and recorded truthfully.
+        # A sub-kHz request (e.g. the 200 Hz floor) goes out as a raw serial
+        # command, because tsapython rbw() only accepts integer kHz.
         sa.configure(center_hz=7_150_000, span_hz=20_000, rbw_hz=30, ref_level_dbm=0.0)
-        mock_tsa.rbw.assert_called_with(TINY_SA_MIN_RBW_KHZ)
+        mock_tsa.tinySA_serial.assert_called_with("rbw 0.2\r\n", printBool=False)
         cap2 = sa.capture()
-        assert cap2.rbw_hz == TINY_SA_MIN_RBW_KHZ * 1000
+        assert cap2.rbw_hz == 200.0
 
         sa.close()
         mock_tsa.resume.assert_called_once()

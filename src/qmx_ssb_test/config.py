@@ -29,7 +29,7 @@ class SaConfig(BaseModel):
     tinysa_port: str | None = None
     fsw_resource: str | None = None
     span_hz: float = 20_000
-    rbw_hz: float = 30
+    rbw_hz: float = 200
     ref_level_dbm: float = 0
     capture_timeout_s: float = 30.0
     # Dedicated wide-span noise sweep (second capture per point)

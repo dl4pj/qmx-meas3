@@ -1,6 +1,6 @@
 # qmx-ssb-test
 
-CLI that sequences a QRP Labs QMX through every band × sideband × amplitude-predistort × phase-predistort × symmetric-phase combination, keys the firmware’s built-in 700 + 1900 Hz two-tone generator (`SS1;`), optionally qualifies the RF spectrum on a tinySA or R&S FSW, and always writes a self-describing run archive plus diagrams.
+CLI that sequences a QRP Labs QMX through every band × sideband × amplitude-predistort × phase-predistort × symmetric-phase combination, keys the firmware’s built-in 700 + 1900 Hz two-tone generator (`SS1;`), optionally qualifies the RF spectrum on a tinySA Ultra/Ultra+ (tinySA4) or R&S FSW, and always writes a self-describing run archive plus diagrams.
 
 With no spectrum analyzer attached the sweep still runs and still logs radio settings and telemetry; it records `measurement null` (`status: ok_no_sa`). `--sa none` is the supported no-instrument mode. `auto` with nothing connected is equivalent.
 
@@ -26,6 +26,8 @@ QMX RF ──► dummy load
 ```
 
 5 W is **+37 dBm**. A tinySA input is typically **≤ +10 dBm** (often less). You must set `rf.external_atten_db` in config (or the tool refuses to start TX when the backend is `tinysa` or `fsw`).
+
+The `tinysa` backend requires a **tinySA Ultra / Ultra+ (tinySA4)**: the two-tone measurement needs the 200 Hz resolution bandwidth, which the classic tinySA cannot select. The configured `sa.rbw_hz` snaps to the nearest tinySA4 filter (200 Hz default; filters 0.2/1/3/10/30/100/300/600/850 kHz).
 
 Example: 30 dB coupler + 10 dB pad → `external_atten_db: 10` and `coupler_coupling_db: 30`. DUT-referred power is SA reading + both offsets. Both the raw SA trace and the DUT-referred trace are stored.
 

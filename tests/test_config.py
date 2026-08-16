@@ -29,7 +29,7 @@ def test_known_config_round_trip() -> None:
                 "backend": "tinysa",
                 "tinysa_port": "COM4",
                 "span_hz": 20000,
-                "rbw_hz": 30,
+                "rbw_hz": 200,
                 "ref_level_dbm": 0,
                 "capture_timeout_s": 30.0,
             },

@@ -1,4 +1,8 @@
-"""tinySA / tinySA Ultra backend using tsapython (LC-Linkous/tinySA_python)."""
+"""tinySA4 (Ultra / Ultra+) backend using tsapython (LC-Linkous/tinySA_python).
+
+Only the tinySA Ultra / Ultra+ (tinySA4) is supported: the classic tinySA
+cannot select the 200 Hz RBW the two-tone measurement needs.
+"""
 
 from __future__ import annotations
 
@@ -10,14 +14,16 @@ from qmx_ssb_test.schema import InstrumentInfo
 
 _FLOAT_RE = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?")
 
-# tinySA RBW is set in kHz (tsapython docstring: auto|3..600). The classic
-# tinySA floor is 3 kHz; finer values silently become "auto", which is worse.
-TINY_SA_MIN_RBW_KHZ = 3
+# tinySA4 firmware RBW filter table in kHz (rbw command accepts float kHz,
+# 0.2..850). The classic tinySA floor is 2 kHz, so it is rejected elsewhere.
+TINY_SA4_MIN_RBW_HZ = 200
+TINY_SA4_RBW_KHZ: tuple[float, ...] = (0.2, 1, 3, 10, 30, 100, 300, 600, 850)
 
 
-def tiny_sa_rbw_khz(rbw_hz: float) -> int:
-    """Quantize a requested RBW in Hz to the nearest tinySA-supported kHz."""
-    return max(TINY_SA_MIN_RBW_KHZ, int(round(rbw_hz / 1000.0)))
+def tiny_sa_rbw_khz(rbw_hz: float) -> float:
+    """Snap a requested RBW in Hz to the nearest tinySA4 filter in kHz."""
+    requested_khz = rbw_hz / 1000.0
+    return min(TINY_SA4_RBW_KHZ, key=lambda k: abs(k - requested_khz))
 
 
 class TinySaError(RuntimeError):
@@ -65,12 +71,17 @@ class TinySaAnalyzer:
         self._center_hz = center_hz
         self._span_hz = span_hz
         rbw_khz = tiny_sa_rbw_khz(rbw_hz)
-        self._rbw_hz = float(rbw_khz * 1000.0)
+        self._rbw_hz = rbw_khz * 1000.0
 
         self._tsa.pause()
         self._tsa.set_sweep_center(int(center_hz))
         self._tsa.set_sweep_span(int(span_hz))
-        self._tsa.rbw(rbw_khz)
+        if rbw_khz < 1:
+            # tsapython rbw() only accepts integer kHz; the tinySA4 firmware
+            # takes a float in kHz, so sub-kHz values go out as a raw command.
+            self._tsa.tinySA_serial(f"rbw {rbw_khz:.1f}\r\n", printBool=False)
+        else:
+            self._tsa.rbw(int(rbw_khz))
         self._tsa.trace_reflevel(ref_level_dbm)
 
     def capture(self) -> Capture:

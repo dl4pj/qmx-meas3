@@ -36,7 +36,7 @@ QMX RF ──► dummy load
 
 - 5 W is +37 dBm. tinySA input is typically ≤ +10 dBm (often less). Config must declare `external_atten_db`; the tool never starts TX toward an SA if atten is unset when backend is `tinysa` or `fsw`.
 - QMX CAT on a USB ACM port (typically 38400 8N1; baud is configurable). Commands are ASCII, semicolon-terminated, no CRLF (CR would drop the port into terminal mode).
-- tinySA  tinySA Ultra on a second USB ACM port.
+- tinySA Ultra / Ultra+ (tinySA4 only, 200 Hz RBW floor) on a second USB ACM port.
 - FSW via VISA (`TCPIPhostINSTR` or USB).
 
 ## Radio control
@@ -120,7 +120,7 @@ class SpectrumAnalyzer(Protocol)
 ```
 
 - `none` `configure``capture` are no-ops. Point status `ok_no_sa`. Telemetry still stored.
-- `tinysa` USB serial. `freq`, `span`, `rbw`, `sweep`  `wait`, `data 2` (dBm dump). Works for tinySA and tinySA Ultra. Center on the VFO; default span 20 kHz, RBW 30–100 Hz (config).
+- `tinysa` USB serial. `freq`, `span`, `rbw`, `sweep`  `wait`, `data 2` (dBm dump). Works for tinySA Ultra / Ultra+ (tinySA4) only — the classic tinySA cannot select the 200 Hz RBW. Center on the VFO; default span 20 kHz, RBW 200 Hz, snapped to the tinySA4 filters (0.2/1/3/10/30/100/300/600/850 kHz).
 - `fsw` pyvisa SCPI. `FREQCENT`, `FREQSPAN`, `BANDRES`, `DISPTRACYRLEV`, single sweep `INITCONT OFF; INITIMM; WAI; TRACDATA TRACE1`. Optional marker assist, but qualification uses the raw trace so tinySA and FSW share one algorithm.
 - `auto` probe configured portsresources in order FSW → tinySA → none. Never fail the process because no SA exists.
 
@@ -294,5 +294,5 @@ Hardware-in-the-loop is manual via `doctor` and a short `--bands 20 --sidebands 
 ## Open questions (defaults applied)
 
 - Default IMD3 fail threshold is −24 dBc. Change in config if you have a house spec.
-- Default span 20 kHz  RBW 30 Hz. Wide enough for IMD5 on 1.2 kHz tone spacing; tighten for tinySA speed if needed.
+- Default span 20 kHz  RBW 200 Hz. Wide enough for IMD5 on 1.2 kHz tone spacing and the tinySA4 RBW floor; tighten for tinySA speed if needed.
 - Phase-PD-ON with no calibration curve is still a valid matrix cell (firmware no-op). The archive notes `phase_pd_requested` vs `phase_pd_effective` once we can detect an all-zero curve; v1 records the requested flag only.
