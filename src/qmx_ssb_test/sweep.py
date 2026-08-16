@@ -149,7 +149,8 @@ def _run_one_point(
                 ref_level_dbm=config.sa.ref_level_dbm,
             )
         if no_tx:
-            status = PointStatus.ok_no_sa if not has_sa else PointStatus.ok_no_sa
+            # Never keyed, so no measurement exists regardless of SA presence.
+            status = PointStatus.ok_no_sa
             flags.append("no_tx")
             return _point(
                 point, dut, settings, telemetry, instrument, thresholds,
