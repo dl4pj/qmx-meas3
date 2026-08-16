@@ -76,3 +76,11 @@ def test_firmware_gate() -> None:
     assert firmware_at_least("VN1_04_004QMX;")
     assert not firmware_at_least("VN1_02_008QMX;")
     assert not firmware_at_least("VN1_00_021QMX;")
+
+
+def test_doctor_missing_tinysa_port_exits_2() -> None:
+    runner = CliRunner()
+    result = runner.invoke(app, ["doctor", "--sa", "tinysa"])
+    assert result.exit_code == 2
+    assert "sa.tinysa_port" in result.stderr
+    assert "Traceback" not in result.output

@@ -24,7 +24,7 @@ from qmx_ssb_test.cat import CatClient
 from qmx_ssb_test.config import apply_env, default_config_path, load_config, overlay
 from qmx_ssb_test.plot import plot_run
 from qmx_ssb_test.qmx import QmxRadio
-from qmx_ssb_test.sa import open_analyzer
+from qmx_ssb_test.sa import SaOpenError, open_analyzer
 from qmx_ssb_test.sa.tinysa import list_serial_ports
 from qmx_ssb_test.safety import (
     RadioSession,
@@ -99,7 +99,11 @@ def doctor(
             typer.echo(f"Band columns: {cols or '(none discovered; FA-only)'}")
         finally:
             radio.close()
-    analyzer = open_analyzer(cfg, cat_port=cfg.cat.port)
+    try:
+        analyzer = open_analyzer(cfg, cat_port=cfg.cat.port)
+    except SaOpenError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
     try:
         info = analyzer.identify()
         typer.echo(f"SA backend={info.backend}  idn={info.idn}  resource={info.resource}")
@@ -227,7 +231,7 @@ def run_cmd(
         written = plot_run(run_dir)
         typer.echo(f"figures: {len(written)} files")
         typer.echo(str(run_dir))
-    except SafetyError as exc:
+    except (SafetyError, SaOpenError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
     finally:
