@@ -22,6 +22,10 @@ class CatTimeout(CatError):
     """Timed out waiting for a semicolon-terminated reply."""
 
 
+class CatTerminalError(CatError):
+    """QMX CAT never emits CR/LF; seeing one means the port dropped into the terminal UI."""
+
+
 class SerialLike(Protocol):
     def write(self, data: bytes) -> int: ...
     def read(self, size: int = 1) -> bytes: ...
@@ -129,7 +133,10 @@ class CatClient:
             if not chunk:
                 continue
             if chunk in (b"\r", b"\n"):
-                continue
+                raise CatTerminalError(
+                    "QMX CAT never emits CR/LF; the port may have dropped into the "
+                    "terminal UI. Never send CR on the CAT port; reopen the port."
+                )
             buf.extend(chunk)
             if chunk == b";":
                 text = buf.decode("ascii", errors="replace")

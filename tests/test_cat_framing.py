@@ -1,4 +1,4 @@
-from qmx_ssb_test.cat import CatClient, encode_command, firmware_at_least, mm_get_cmd, mm_set_cmd, parse_firmware_triple
+from qmx_ssb_test.cat import CatClient, CatTerminalError, encode_command, firmware_at_least, mm_get_cmd, mm_set_cmd, parse_firmware_triple
 from typer.testing import CliRunner
 
 from qmx_ssb_test.cli import app
@@ -76,6 +76,26 @@ def test_firmware_gate() -> None:
     assert firmware_at_least("VN1_04_004QMX;")
     assert not firmware_at_least("VN1_02_008QMX;")
     assert not firmware_at_least("VN1_00_021QMX;")
+
+
+def test_cat_terminal_mode_error_on_cr() -> None:
+    ser = FakeSerial(b"\rVN1_04_004QMX;")
+    client = CatClient(ser, timeout_s=1.0)
+    try:
+        client.transact("VN")
+        assert False, "expected CatTerminalError"
+    except CatTerminalError as exc:
+        assert "terminal UI" in str(exc)
+
+
+def test_cat_terminal_mode_error_on_lf() -> None:
+    ser = FakeSerial(b"\nVN1_04_004QMX;")
+    client = CatClient(ser, timeout_s=1.0)
+    try:
+        client.transact("VN")
+        assert False, "expected CatTerminalError"
+    except CatTerminalError:
+        pass
 
 
 def test_doctor_missing_tinysa_port_exits_2() -> None:
