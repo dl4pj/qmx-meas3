@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from qmx_ssb_test.schema import Thresholds
@@ -15,12 +15,16 @@ SaBackend = Literal["tinysa", "fsw", "none", "auto"]
 
 
 class CatConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     port: str | None = None
     baud: int = 38400
     timeout_s: float = 2.0
 
 
 class SaConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     backend: SaBackend = "auto"
     tinysa_port: str | None = None
     fsw_resource: str | None = None
@@ -35,11 +39,15 @@ class SaConfig(BaseModel):
 
 
 class RfConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     external_atten_db: float | None = None
     coupler_coupling_db: float = 0.0
 
 
 class SweepConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     settle_s: float = 1.5
     max_tx_s: float = 8.0
     tone_lo_hz: float = 700
@@ -49,16 +57,22 @@ class SweepConfig(BaseModel):
 
 
 class SafetyConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     swr_threshold: float = 2.0
 
 
 class ForcedMenuConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     cessb: str = "OFF"
     band_auto_ulsb: str = "NO"
     vox: str = "OFF"
 
 
 class AppConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     cat: CatConfig = Field(default_factory=CatConfig)
     sa: SaConfig = Field(default_factory=SaConfig)
     rf: RfConfig = Field(default_factory=RfConfig)

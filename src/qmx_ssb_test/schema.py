@@ -11,7 +11,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 SCHEMA_VERSION = "1.0.0"
 
@@ -44,6 +44,8 @@ class InstrumentInfo(BaseModel):
 
 
 class Thresholds(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     imd3_dbc: float = Field(description="Fail if IMD3 dBc is greater (worse) than this")
     opposite_sb_dbc: float = Field(
         description="Fail if opposite-sideband dBc is greater (worse) than this"
