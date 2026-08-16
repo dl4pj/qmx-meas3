@@ -10,6 +10,15 @@ from qmx_ssb_test.schema import InstrumentInfo
 
 _FLOAT_RE = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?")
 
+# tinySA RBW is set in kHz (tsapython docstring: auto|3..600). The classic
+# tinySA floor is 3 kHz; finer values silently become "auto", which is worse.
+TINY_SA_MIN_RBW_KHZ = 3
+
+
+def tiny_sa_rbw_khz(rbw_hz: float) -> int:
+    """Quantize a requested RBW in Hz to the nearest tinySA-supported kHz."""
+    return max(TINY_SA_MIN_RBW_KHZ, int(round(rbw_hz / 1000.0)))
+
 
 class TinySaError(RuntimeError):
     pass
@@ -55,16 +64,13 @@ class TinySaAnalyzer:
     ) -> None:
         self._center_hz = center_hz
         self._span_hz = span_hz
-        self._rbw_hz = rbw_hz
+        rbw_khz = tiny_sa_rbw_khz(rbw_hz)
+        self._rbw_hz = float(rbw_khz * 1000.0)
 
-        rbw_khz = int(round(rbw_hz / 1000.0))
         self._tsa.pause()
         self._tsa.set_sweep_center(int(center_hz))
         self._tsa.set_sweep_span(int(span_hz))
-        if rbw_khz > 0:
-            self._tsa.rbw(rbw_khz)
-        else:
-            self._tsa.rbw("auto")
+        self._tsa.rbw(rbw_khz)
         self._tsa.trace_reflevel(ref_level_dbm)
 
     def capture(self) -> Capture:

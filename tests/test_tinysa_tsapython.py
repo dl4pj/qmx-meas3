@@ -6,10 +6,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from qmx_ssb_test.sa.tinysa import (
+    TINY_SA_MIN_RBW_KHZ,
     TinySaAnalyzer,
     TinySaError,
     _parse_floats,
     looks_like_tinysa,
+    tiny_sa_rbw_khz,
 )
 
 
@@ -20,6 +22,14 @@ def test_parse_floats() -> None:
     assert pytest.approx(floats[0]) == -86.71875
     assert pytest.approx(floats[1]) == -83.375
     assert pytest.approx(floats[2]) == -82.375
+
+
+def test_tiny_sa_rbw_khz_quantizes() -> None:
+    assert tiny_sa_rbw_khz(30) == TINY_SA_MIN_RBW_KHZ
+    assert tiny_sa_rbw_khz(1_000) == TINY_SA_MIN_RBW_KHZ
+    assert tiny_sa_rbw_khz(3_000) == 3
+    assert tiny_sa_rbw_khz(30_000) == 30
+    assert tiny_sa_rbw_khz(100_000) == 100
 
 
 def test_tinysa_lifecycle_and_capture() -> None:
@@ -53,6 +63,12 @@ def test_tinysa_lifecycle_and_capture() -> None:
         assert cap.center_hz == 7_150_000
         assert cap.span_hz == 20_000
         assert cap.rbw_hz == 3_000
+
+        # A sub-kHz request is clamped to the tinySA floor and recorded truthfully.
+        sa.configure(center_hz=7_150_000, span_hz=20_000, rbw_hz=30, ref_level_dbm=0.0)
+        mock_tsa.rbw.assert_called_with(TINY_SA_MIN_RBW_KHZ)
+        cap2 = sa.capture()
+        assert cap2.rbw_hz == TINY_SA_MIN_RBW_KHZ * 1000
 
         sa.close()
         mock_tsa.resume.assert_called_once()
