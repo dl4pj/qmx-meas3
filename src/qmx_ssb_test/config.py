@@ -133,8 +133,9 @@ def load_config(path: Path | None = None) -> AppConfig:
     raw["frequencies_hz"] = {int(k): int(v) for k, v in freqs.items()}
     thresholds = raw.get("thresholds") or {}
     safety = raw.get("safety") or {}
-    if "swr" not in thresholds:
-        thresholds["swr"] = safety.get("swr_threshold", 2.0)
+    # safety.swr_threshold is the only SWR abort input; thresholds.swr (the
+    # archive contract field) is derived from it, never set directly.
+    thresholds["swr"] = safety.get("swr_threshold", 2.0)
     raw["thresholds"] = thresholds
     return AppConfig.model_validate(raw)
 

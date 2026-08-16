@@ -112,7 +112,7 @@ Forced for a clean two-tone (restored afterward): CESSB `OFF`, Band auto U/LSB `
 
 - Process-wide restore + SIGINT/SIGTERM: `RX;` then snapshot restore.
 - Hard TX cap (`sweep.max_tx_s`, default 8 s). A watchdog thread keys RX if the main thread wedges.
-- Per-point SWR abort at `safety.swr_threshold` (default 2.0); optional global stop after N aborts.
+- Per-point SWR abort at `safety.swr_threshold` (default 2.0); optional global stop after N aborts. This is the only SWR input — the `thresholds.swr` archive field is derived from it, so don't set it in config.
 - Refuse `tinysa`/`fsw` if `external_atten_db` is missing.
 - Refuse sweep if firmware is older than 1_02_009.
 - Refuse TX if `SR;` reports protection locked, unless `--reset-swr`.

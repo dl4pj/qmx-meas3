@@ -85,7 +85,7 @@ Tones: USB `f0+700` and `f0+1900`; LSB `f0−1900` and `f0−700`. Peaks are sea
 | `noise_floor_dbm` | dBm | Median well outside the occupied region, DUT-referred |
 | `pep_dbm` | dBm | Approximation: mean of the two tone powers + 6 dB |
 
-Default pass/fail (config, not gospel): IMD3 ≤ −24 dBc; opposite SB and carrier ≥ 40 dB down; tone imbalance ≤ 1.5 dB; SWR abort at ≥ 2.0.
+Default pass/fail (config, not gospel): IMD3 ≤ −24 dBc; opposite SB and carrier ≥ 40 dB down; tone imbalance ≤ 1.5 dB; SWR abort at ≥ 2.0. The SWR abort limit is configured only via `safety.swr_threshold`; `thresholds.swr` in the archive is derived from it.
 
 ## `traces/<point_id>.json`
 

@@ -80,3 +80,27 @@ def test_default_config_loads(tmp_path) -> None:
 def test_apply_env_keeps_unknown_keys_out() -> None:
     cfg = apply_env(AppConfig())
     assert isinstance(cfg, AppConfig)
+
+
+def test_swr_threshold_single_source_of_truth(tmp_path) -> None:
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(
+        "safety:\n  swr_threshold: 2.5\n"
+        "thresholds:\n"
+        "  imd3_dbc: -24.0\n"
+        "  opposite_sb_dbc: -40.0\n"
+        "  carrier_dbc: -40.0\n"
+        "  tone_imbalance_db: 1.5\n"
+        "  swr: 9.9\n",
+        encoding="utf-8",
+    )
+    cfg = load_config(cfg_path)
+    # safety.swr_threshold wins; thresholds.swr is derived, not honored.
+    assert cfg.safety.swr_threshold == 2.5
+    assert cfg.resolved_thresholds().swr == 2.5
+    assert cfg.thresholds.swr == 2.5
+
+
+def test_resolved_thresholds_uses_safety_swr() -> None:
+    cfg = AppConfig(safety={"swr_threshold": 3.0})
+    assert cfg.resolved_thresholds().swr == 3.0
